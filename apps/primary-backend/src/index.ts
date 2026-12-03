@@ -76,6 +76,9 @@ app.use(
   rateLimit({
     windowMs: 15 * 60_000,
     limit: 50,
+    // Normal profile and wallet reads must not consume the quota reserved
+    // for mutating account requests. The general API limit still applies.
+    skip: (req) => req.method === "GET" || req.method === "HEAD",
     standardHeaders: "draft-8",
     legacyHeaders: false,
   }),

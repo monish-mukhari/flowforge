@@ -24,4 +24,26 @@ describe("primary API security contract", () => {
     expect(response.status).toBe(401);
     expect(response.body.error.code).toBe("UNAUTHORIZED");
   });
+  it("does not let profile reads exhaust the authentication quota", async () => {
+    for (let index = 0; index < 51; index += 1) {
+      const response = await request(app).get("/api/v1/user");
+      expect(response.status).toBe(401);
+    }
+    const signin = await request(app).post("/api/v1/user/signin").send({});
+    expect(signin.status).toBe(400);
+    expect(signin.body.error.code).toBe("VALIDATION_ERROR");
+  });
+
+  it("still throttles credential attempts, including trailing-slash routes", async () => {
+    let response;
+    for (let index = 0; index < 51; index += 1) {
+      response = await request(app)
+        .post(index % 2 === 0 ? "/api/v1/user/signin" : "/api/v1/user/SIGNIN/")
+        .send({});
+      if (response.status === 429) break;
+      expect(response.status).toBe(400);
+    }
+    expect(response?.status).toBe(429);
+    expect(response?.headers["ratelimit-policy"]).toContain("q=50");
+  });
 });
