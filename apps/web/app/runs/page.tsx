@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import { Select } from "../../components/Select";
+import { PageHeader } from "../../components/PageHeader";
 import { DashboardShell } from "../../components/DashboardShell";
 import { api, getErrorMessage } from "../../lib/api";
 import type { RunMetrics, RunNotification, WorkflowRun } from "../../lib/types";
@@ -120,28 +122,11 @@ export default function RunHistoryPage() {
 
   return (
     <DashboardShell>
-      <main className="mx-auto max-w-7xl px-4 py-7 sm:px-6 md:px-8 md:py-10">
-        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-          <div>
-            <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#7c3aed]">
-              Operations
-            </p>
-            <h1 className="mt-2 text-3xl font-bold tracking-[-0.045em] sm:text-4xl">
-              Run history
-            </h1>
-            <p className="mt-2 text-[#6d6660]">
-              Monitor performance, inspect safe execution data, and recover
-              failed workflows.
-            </p>
-          </div>
-          <div className="rounded-xl border border-[#d8d1ca] bg-[#fff8ef] px-4 py-3 text-xs text-[#6d4b2d]">
-            Sensitive keys in payloads and action data are automatically
-            redacted.
-          </div>
-        </div>
+      <main className="workspace-page">
+        <PageHeader title="Run history" />
 
         {error && (
-          <div className="mt-6 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+          <div className="mt-6 rounded-lg border border-danger-border bg-danger-soft p-4 text-sm text-danger">
             {error}
           </div>
         )}
@@ -172,11 +157,11 @@ export default function RunHistoryPage() {
           />
         </section>
 
-        <section className="mt-6 rounded-2xl border border-[#e3ded8] bg-white p-5">
+        <section className="card mt-6 p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="font-black">Failure notifications</h2>
-              <p className="text-xs text-[#7d756f]">
+              <h2 className="font-medium">Failure notifications</h2>
+              <p className="text-xs text-subtle">
                 Created when a run exhausts its retries.
               </p>
             </div>
@@ -184,14 +169,14 @@ export default function RunHistoryPage() {
               <button
                 type="button"
                 onClick={markAllRead}
-                className="rounded-lg border border-[#d8d1ca] px-3 py-2 text-xs font-bold"
+                className="rounded-lg border border-border-strong px-3 py-2 text-xs font-medium"
               >
                 Mark all read
               </button>
             )}
           </div>
           {notifications.length === 0 ? (
-            <p className="mt-4 text-sm text-[#7d756f]">
+            <p className="mt-4 text-sm text-subtle">
               No failure notifications.
             </p>
           ) : (
@@ -200,7 +185,7 @@ export default function RunHistoryPage() {
                 <Link
                   key={notification.id}
                   href={`/zap/${notification.zap.id}`}
-                  className={`rounded-xl border p-3 ${notification.readAt ? "border-[#e3ded8] bg-[#faf8f5]" : "border-red-200 bg-red-50"}`}
+                  className={`rounded-lg border p-3 ${notification.readAt ? "border-border bg-surface-muted" : "border-danger-border bg-danger-soft"}`}
                 >
                   <div className="flex items-center justify-between gap-2">
                     <strong className="text-sm">{notification.title}</strong>
@@ -211,7 +196,7 @@ export default function RunHistoryPage() {
                       />
                     )}
                   </div>
-                  <p className="mt-1 text-xs text-[#6d6660]">
+                  <p className="mt-1 text-xs text-secondary">
                     {notification.message}
                   </p>
                 </Link>
@@ -220,7 +205,7 @@ export default function RunHistoryPage() {
           )}
         </section>
 
-        <section className="mt-6 grid gap-3 rounded-2xl border border-[#e3ded8] bg-white p-4 md:grid-cols-5">
+        <section className="card mt-6 grid gap-3 p-4 md:grid-cols-5">
           <input
             value={search}
             onChange={(event) => {
@@ -229,24 +214,24 @@ export default function RunHistoryPage() {
             }}
             placeholder="Search workflow name"
             aria-label="Search runs"
-            className="rounded-lg border border-[#d8d1ca] px-3 py-2 text-sm"
+            className="rounded-lg border border-border-strong px-3 py-2 text-sm"
           />
-          <select
+          <Select
+            label="Filter runs by status"
             value={filter}
-            onChange={(event) => {
-              setFilter(event.target.value);
+            onChange={(value) => {
+              setFilter(value);
               resetPage();
             }}
-            className="rounded-lg border border-[#d8d1ca] bg-white px-3 py-2 text-sm font-bold"
-            aria-label="Filter runs by status"
-          >
-            <option value="">All statuses ({totalRuns(summary)})</option>
-            {statuses.map((status) => (
-              <option key={status} value={status}>
-                {formatStatus(status)} ({summary[status] ?? 0})
-              </option>
-            ))}
-          </select>
+            className="w-full"
+            options={[
+              { value: "", label: `All statuses (${totalRuns(summary)})` },
+              ...statuses.map((status) => ({
+                value: status,
+                label: `${formatStatus(status)} (${summary[status] ?? 0})`,
+              })),
+            ]}
+          />
           <input
             type="date"
             value={from}
@@ -255,7 +240,7 @@ export default function RunHistoryPage() {
               resetPage();
             }}
             aria-label="Runs from date"
-            className="rounded-lg border border-[#d8d1ca] px-3 py-2 text-sm"
+            className="rounded-lg border border-border-strong px-3 py-2 text-sm"
           />
           <input
             type="date"
@@ -265,36 +250,34 @@ export default function RunHistoryPage() {
               resetPage();
             }}
             aria-label="Runs to date"
-            className="rounded-lg border border-[#d8d1ca] px-3 py-2 text-sm"
+            className="rounded-lg border border-border-strong px-3 py-2 text-sm"
           />
-          <select
+          <Select
+            label="Sort runs"
             value={sort}
-            onChange={(event) => {
-              setSort(event.target.value as "newest" | "oldest");
+            onChange={(value) => {
+              setSort(value as "newest" | "oldest");
               resetPage();
             }}
-            aria-label="Sort runs"
-            className="rounded-lg border border-[#d8d1ca] bg-white px-3 py-2 text-sm font-bold"
-          >
-            <option value="newest">Newest first</option>
-            <option value="oldest">Oldest first</option>
-          </select>
+            className="w-full"
+            options={[
+              { value: "newest", label: "Newest first" },
+              { value: "oldest", label: "Oldest first" },
+            ]}
+          />
         </section>
 
         {runs.length === 0 ? (
-          <div className="mt-8 rounded-2xl border border-[#e3ded8] bg-white p-12 text-center">
-            <h2 className="text-xl font-black">No matching runs</h2>
-            <p className="mt-2 text-sm text-[#6d6660]">
+          <div className="card mt-8 p-12 text-center">
+            <h2 className="text-xl font-medium">No matching runs</h2>
+            <p className="mt-2 text-sm text-secondary">
               Adjust the filters or trigger a published workflow.
             </p>
           </div>
         ) : (
           <section className="mt-6 space-y-3">
             {runs.map((run) => (
-              <article
-                key={run.id}
-                className="overflow-hidden rounded-2xl border border-[#e3ded8] bg-white"
-              >
+              <article key={run.id} className="card overflow-hidden">
                 <button
                   type="button"
                   onClick={() =>
@@ -302,43 +285,40 @@ export default function RunHistoryPage() {
                       current === run.id ? null : run.id,
                     )
                   }
-                  className="flex w-full flex-wrap items-center gap-3 p-5 text-left hover:bg-[#faf8f5]"
+                  className="flex w-full flex-wrap items-center gap-3 p-5 text-left hover:bg-surface-muted"
                 >
                   <RunStatus status={run.status} />
-                  <span className="font-bold">
+                  <span className="font-medium">
                     {run.zap?.name ?? "Workflow"}
                   </span>
-                  <span className="font-mono text-xs text-[#6d6660]">
+                  <span className="font-mono text-xs text-secondary">
                     {run.id.slice(0, 8)}
                   </span>
-                  <span className="text-xs text-[#7d756f]">
+                  <span className="text-xs text-subtle">
                     Version {run.workflowVersion?.version ?? "legacy"}
                   </span>
                   {run.replayOfId && (
-                    <span className="rounded-full bg-[#eee9ff] px-2 py-1 text-[10px] font-bold text-[#503eb6]">
+                    <span className="rounded-full bg-accent-soft px-2 py-1 text-xs font-medium text-accent-ink">
                       Replay
                     </span>
                   )}
-                  <span className="ml-auto text-xs text-[#7d756f]">
+                  <span className="ml-auto text-xs text-subtle">
                     {new Date(run.createdAt).toLocaleString()} ·{" "}
                     {formatRunDuration(run)}
                   </span>
                 </button>
                 {expandedRun === run.id && (
-                  <div className="border-t border-[#e3ded8] bg-[#faf8f5] p-5">
+                  <div className="border-t border-border bg-surface-muted p-5">
                     {run.lastError && (
-                      <div className="mb-4 rounded-lg bg-red-50 p-3 text-xs text-red-700">
+                      <div className="mb-4 rounded-lg bg-danger-soft p-3 text-xs text-danger">
                         {run.lastError}
                       </div>
                     )}
                     <JsonPanel label="Trigger payload" value={run.metadata} />
                     <div className="mt-4 space-y-2">
                       {run.steps.map((step) => (
-                        <details
-                          key={step.id}
-                          className="rounded-lg border border-[#e3ded8] bg-white p-3"
-                        >
-                          <summary className="cursor-pointer text-sm font-bold">
+                        <details key={step.id} className="card p-3">
+                          <summary className="cursor-pointer text-sm font-medium">
                             {step.sortingOrder + 1}. {step.actionType} -{" "}
                             {formatStatus(step.status)} ({step.attemptCount}/
                             {step.maxAttempts} attempts)
@@ -351,7 +331,7 @@ export default function RunHistoryPage() {
                             <JsonPanel label="Output" value={step.output} />
                           </div>
                           {step.attempts.length > 0 && (
-                            <div className="mt-3 space-y-1 text-xs text-[#6d6660]">
+                            <div className="mt-3 space-y-1 text-xs text-secondary">
                               {step.attempts.map((attempt) => (
                                 <div
                                   key={attempt.id}
@@ -362,7 +342,7 @@ export default function RunHistoryPage() {
                                   </strong>
                                   <span>{formatStatus(attempt.status)}</span>
                                   {attempt.errorMessage && (
-                                    <span className="text-red-700">
+                                    <span className="text-danger">
                                       {attempt.errorMessage}
                                     </span>
                                   )}
@@ -376,7 +356,7 @@ export default function RunHistoryPage() {
                     {run.zap && (
                       <Link
                         href={`/zap/${run.zap.id}`}
-                        className="mt-4 inline-block text-xs font-bold text-[#503eb6] hover:underline"
+                        className="mt-4 inline-block text-xs font-medium text-accent-ink hover:underline"
                       >
                         Open workflow
                       </Link>
@@ -387,7 +367,7 @@ export default function RunHistoryPage() {
                           type="button"
                           onClick={() => replayRun(run)}
                           disabled={busyRun === run.id}
-                          className="ml-4 rounded-lg bg-[#ff4f00] px-4 py-2 text-xs font-bold text-white disabled:opacity-50"
+                          className="button button-primary ml-4 disabled:opacity-50"
                         >
                           {busyRun === run.id
                             ? "Replaying..."
@@ -406,18 +386,18 @@ export default function RunHistoryPage() {
             type="button"
             disabled={page <= 1}
             onClick={() => setPage((value) => value - 1)}
-            className="rounded-lg border border-[#d8d1ca] px-3 py-2 text-xs font-bold disabled:opacity-40"
+            className="rounded-lg border border-border-strong px-3 py-2 text-xs font-medium disabled:opacity-40"
           >
             Previous
           </button>
-          <span className="text-xs text-[#6d6660]">
+          <span className="text-xs text-secondary">
             Page {page} of {totalPages}
           </span>
           <button
             type="button"
             disabled={page >= totalPages}
             onClick={() => setPage((value) => value + 1)}
-            className="rounded-lg border border-[#d8d1ca] px-3 py-2 text-xs font-bold disabled:opacity-40"
+            className="rounded-lg border border-border-strong px-3 py-2 text-xs font-medium disabled:opacity-40"
           >
             Next
           </button>
@@ -440,13 +420,13 @@ function Metric({
 }) {
   return (
     <div
-      className={`rounded-2xl border p-5 ${tone === "danger" ? "border-red-200 bg-red-50" : "border-[#e3ded8] bg-white"}`}
+      className={`rounded-lg border p-5 ${tone === "danger" ? "border-danger-border bg-danger-soft" : "border-border bg-surface"}`}
     >
-      <p className="text-xs font-bold uppercase tracking-wider text-[#7d756f]">
+      <p className="text-xs font-medium uppercase tracking-wider text-subtle">
         {label}
       </p>
-      <p className="mt-2 text-3xl font-black">{value}</p>
-      <p className="mt-1 text-xs text-[#7d756f]">{detail}</p>
+      <p className="mt-2 text-3xl font-medium">{value}</p>
+      <p className="mt-1 text-xs text-subtle">{detail}</p>
     </div>
   );
 }
@@ -454,7 +434,10 @@ function totalRuns(summary: Record<string, number>) {
   return Object.values(summary).reduce((total, value) => total + value, 0);
 }
 function formatStatus(status: string) {
-  return status.replaceAll("_", " ");
+  return status
+    .toLowerCase()
+    .replaceAll("_", " ")
+    .replace(/^./, (letter) => letter.toUpperCase());
 }
 function formatDuration(value: number | null) {
   if (value == null) return "--";
@@ -472,15 +455,15 @@ function formatRunDuration(run: WorkflowRun) {
 }
 function RunStatus({ status }: { status: WorkflowRun["status"] }) {
   const styles: Record<WorkflowRun["status"], string> = {
-    QUEUED: "bg-amber-100 text-amber-800",
+    QUEUED: "bg-warning-soft text-warning",
     RUNNING: "bg-blue-100 text-blue-800",
-    SUCCEEDED: "bg-emerald-100 text-emerald-800",
-    FAILED: "bg-red-100 text-red-800",
+    SUCCEEDED: "bg-success-soft text-success",
+    FAILED: "bg-danger-soft text-danger",
     DEAD_LETTER: "bg-rose-950 text-white",
   };
   return (
     <span
-      className={`rounded-full px-2.5 py-1 text-[10px] font-black ${styles[status]}`}
+      className={`rounded-full px-2.5 py-1 text-xs font-medium ${styles[status]}`}
     >
       {formatStatus(status)}
     </span>
@@ -496,10 +479,10 @@ function JsonPanel({ label, value }: { label: string; value: unknown }) {
       : null;
   return (
     <div>
-      <div className="mb-1 text-[10px] font-bold uppercase tracking-wider text-[#8d8580]">
+      <div className="mb-1 text-xs font-medium uppercase tracking-wider text-subtle">
         {label}
       </div>
-      <pre className="max-h-44 overflow-auto rounded-lg bg-[#2d2525] p-3 font-mono text-[11px] text-white/80">
+      <pre className="max-h-44 overflow-auto rounded-lg bg-surface-muted p-3 font-mono text-xs text-secondary">
         {value == null ? "--" : JSON.stringify(value, null, 2)}
       </pre>
       {signature && (
@@ -507,7 +490,7 @@ function JsonPanel({ label, value }: { label: string; value: unknown }) {
           href={`https://explorer.solana.com/tx/${encodeURIComponent(signature)}?cluster=devnet`}
           target="_blank"
           rel="noreferrer"
-          className="mt-2 inline-block text-xs font-bold text-[#503eb6] hover:underline"
+          className="mt-2 inline-block text-xs font-medium text-accent-ink hover:underline"
         >
           View transfer on Solana Explorer
         </a>

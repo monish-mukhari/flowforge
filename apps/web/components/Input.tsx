@@ -17,7 +17,7 @@ export const Input = ({
         * <label>{label}</label>
       </div>
       <input
-        className="border rounded px-4 py-2 border-black w-full"
+        className="border rounded px-4 py-2 border-border-strong w-full"
         type={type}
         placeholder={placeholder}
         onChange={onChange}

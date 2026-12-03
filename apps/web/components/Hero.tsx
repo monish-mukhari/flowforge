@@ -9,7 +9,7 @@ export const Hero = () => {
   return (
     <div>
       <div className="flex justify-center">
-        <div className="text-5xl font-semibold text-center pt-8 max-w-xl">
+        <div className="text-5xl font-medium text-center pt-8 max-w-xl">
           Automate as fast as you can type
         </div>
       </div>

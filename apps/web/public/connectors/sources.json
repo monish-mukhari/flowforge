@@ -1,0 +1,19 @@
+{
+  "gmail.png": {
+    "provider": "Google",
+    "source": "https://www.gstatic.com/images/branding/product/2x/gmail_2020q4_48dp.png"
+  },
+  "googlesheets.png": {
+    "provider": "Google",
+    "source": "https://www.gstatic.com/images/branding/product/2x/sheets_2020q4_48dp.png"
+  },
+  "slack-mark.png": {
+    "provider": "Slack",
+    "source": "https://a.slack-edge.com/80588/marketing/img/icons/icon_slack_hash_colored.png"
+  },
+  "solana-mark.svg": {
+    "provider": "Solana",
+    "source": "https://cdn.worldvectorlogo.com/logos/solana.svg",
+    "guidelines": "https://solana.com/branding"
+  }
+}

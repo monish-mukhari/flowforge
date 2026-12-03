@@ -2,6 +2,8 @@
 
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import { Select } from "../../components/Select";
+import { PageHeader } from "../../components/PageHeader";
 import { DashboardShell } from "../../components/DashboardShell";
 import { AppIcon } from "../../components/AppIcon";
 import { api, getErrorMessage } from "../../lib/api";
@@ -143,17 +145,8 @@ function ConnectionsPageContent() {
   const oauthError = searchParams.get("error");
   return (
     <DashboardShell>
-      <main className="mx-auto max-w-7xl px-4 py-7 sm:px-6 md:px-8 md:py-10">
-        <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#7c3aed]">
-          Connector platform
-        </p>
-        <h1 className="mt-2 text-3xl font-bold tracking-[-0.045em] sm:text-4xl">
-          Connections
-        </h1>
-        <p className="mt-3 max-w-2xl text-sm leading-6 text-[#6d6660] sm:text-base">
-          Connect once, test securely, and reuse credentials across workflows.
-          Secrets are encrypted and never returned to the browser.
-        </p>
+      <main className="workspace-page">
+        <PageHeader title="Connections" />
         {oauthResult && (
           <Notice tone="success">{oauthResult} connected successfully.</Notice>
         )}
@@ -171,16 +164,16 @@ function ConnectionsPageContent() {
             .map((connector) => (
               <div
                 key={connector.id}
-                className="rounded-2xl border border-[#e3ded8] bg-white p-5 shadow-[0_3px_14px_rgba(45,37,37,0.035)] transition hover:-translate-y-0.5 hover:border-[#cfc6dc] hover:shadow-[0_14px_35px_rgba(50,35,65,0.07)]"
+                className="card p-5 transition card-interactive"
               >
                 <AppIcon app={connector} size="lg" />
-                <h2 className="mt-3 font-black">
+                <h2 className="mt-3 font-medium">
                   {connector.name}{" "}
-                  <span className="text-xs text-[#8d8580]">
+                  <span className="text-xs text-subtle">
                     v{connector.version}
                   </span>
                 </h2>
-                <p className="mt-1 min-h-10 text-xs text-[#6d6660]">
+                <p className="mt-1 min-h-10 text-xs text-secondary">
                   {connector.description}
                 </p>
                 <button
@@ -197,7 +190,7 @@ function ConnectionsPageContent() {
                           )
                       : setMode(connector.id as "email" | "http")
                   }
-                  className="mt-4 w-full rounded-lg bg-[#2d2525] px-3 py-2 text-xs font-bold text-white disabled:opacity-50"
+                  className="button button-primary mt-4 w-full disabled:opacity-50"
                 >
                   {connector.oauthProvider
                     ? connector.oauthConfigured
@@ -211,7 +204,7 @@ function ConnectionsPageContent() {
                     onClick={() =>
                       setOauthMode(connector.id as "slack" | "google-sheets")
                     }
-                    className="mt-2 w-full text-[11px] font-bold text-[#6d28d9] hover:underline"
+                    className="mt-2 w-full text-xs font-medium text-accent-ink hover:underline"
                   >
                     Use my own OAuth app
                   </button>
@@ -241,9 +234,9 @@ function ConnectionsPageContent() {
         )}
 
         <section className="mt-8">
-          <h2 className="text-xl font-black">Saved connections</h2>
+          <h2 className="text-xl font-medium">Saved connections</h2>
           {connections.length === 0 ? (
-            <div className="mt-3 rounded-2xl border border-dashed border-[#d8d1ca] p-10 text-center text-sm text-[#6d6660]">
+            <div className="mt-3 rounded-lg border border-dashed border-border-strong p-10 text-center text-sm text-secondary">
               No connections yet.
             </div>
           ) : (
@@ -251,7 +244,7 @@ function ConnectionsPageContent() {
               {connections.map((connection) => (
                 <article
                   key={connection.id}
-                  className="flex flex-wrap items-center gap-4 rounded-2xl border border-[#e3ded8] bg-white p-5"
+                  className="card flex flex-wrap items-center gap-4 p-5"
                 >
                   <AppIcon
                     app={{
@@ -261,23 +254,23 @@ function ConnectionsPageContent() {
                   />
                   <div>
                     <strong>{connection.name}</strong>
-                    <p className="text-xs text-[#6d6660]">
+                    <p className="text-xs text-secondary">
                       {connection.connectorKey} ·{" "}
                       {connection.externalAccountName || "manual credentials"}
                     </p>
                     {connection.lastError && (
-                      <p className="text-xs text-red-700">
+                      <p className="text-xs text-danger">
                         {connection.lastError}
                       </p>
                     )}
                   </div>
                   <span
-                    className={`ml-auto rounded-full px-2 py-1 text-[10px] font-black ${connection.status === "ACTIVE" ? "bg-emerald-100 text-emerald-800" : "bg-red-100 text-red-800"}`}
+                    className={`ml-auto rounded-full px-2 py-1 text-xs font-medium ${connection.status === "ACTIVE" ? "bg-success-soft text-success" : "bg-danger-soft text-danger"}`}
                   >
                     {connection.status}
                   </span>
                   {!connection.owned && (
-                    <span className="rounded-full bg-[#eee9ff] px-2 py-1 text-[10px] font-black text-[#503eb6]">
+                    <span className="rounded-full bg-accent-soft px-2 py-1 text-xs font-medium text-accent-ink">
                       Shared by {connection.organization?.name ?? "workspace"}
                     </span>
                   )}
@@ -287,44 +280,42 @@ function ConnectionsPageContent() {
                         organization.role === "OWNER" ||
                         organization.role === "ADMIN",
                     ) && (
-                      <div className="flex items-center gap-1 rounded-lg border border-[#d8d1ca] px-2 py-1">
-                        <select
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Select
+                          label={`Share ${connection.name} with workspace`}
                           value={
                             shareTarget[connection.id] ??
                             connection.organizationId ??
                             ""
                           }
-                          onChange={(event) =>
+                          onChange={(value) =>
                             setShareTarget((current) => ({
                               ...current,
-                              [connection.id]: event.target.value,
+                              [connection.id]: value,
                             }))
                           }
-                          className="max-w-32 bg-transparent text-xs font-bold outline-none"
-                        >
-                          <option value="">Share…</option>
-                          {organizations
-                            .filter(
-                              (organization) =>
-                                organization.role === "OWNER" ||
-                                organization.role === "ADMIN",
-                            )
-                            .map((organization) => (
-                              <option
-                                key={organization.id}
-                                value={organization.id}
-                              >
-                                {organization.name}
-                              </option>
-                            ))}
-                        </select>
+                          className="w-44"
+                          options={[
+                            { value: "", label: "Choose workspace" },
+                            ...organizations
+                              .filter(
+                                (organization) =>
+                                  organization.role === "OWNER" ||
+                                  organization.role === "ADMIN",
+                              )
+                              .map((organization) => ({
+                                value: organization.id,
+                                label: organization.name,
+                              })),
+                          ]}
+                        />
                         <button
                           onClick={() => void share(connection.id)}
                           disabled={
                             busy === connection.id ||
                             !shareTarget[connection.id]
                           }
-                          className="rounded bg-[#503eb6] px-2 py-1 text-[10px] font-bold text-white disabled:opacity-50"
+                          className="button button-primary disabled:opacity-50"
                         >
                           Share
                         </button>
@@ -335,14 +326,14 @@ function ConnectionsPageContent() {
                       <button
                         disabled={busy === connection.id}
                         onClick={() => test(connection.id)}
-                        className="rounded-lg border px-3 py-2 text-xs font-bold"
+                        className="rounded-lg border px-3 py-2 text-xs font-medium"
                       >
                         Test
                       </button>
                       <button
                         disabled={busy === connection.id}
                         onClick={() => remove(connection.id)}
-                        className="rounded-lg border border-red-200 px-3 py-2 text-xs font-bold text-red-700"
+                        className="rounded-lg border border-danger-border px-3 py-2 text-xs font-medium text-danger"
                       >
                         Remove
                       </button>
@@ -360,7 +351,7 @@ function ConnectionsPageContent() {
 
 export default function ConnectionsPage() {
   return (
-    <Suspense fallback={<main className="min-h-screen bg-[#f7f5f2]" />}>
+    <Suspense fallback={<main className="min-h-screen bg-background" />}>
       <ConnectionsPageContent />
     </Suspense>
   );
@@ -388,26 +379,26 @@ function OAuthConnection({
   }, [callbackPath]);
 
   return (
-    <section className="mt-6 rounded-2xl border border-[#d8d1ca] bg-white p-6">
+    <section className="card mt-6 border-border-strong p-6">
       <div className="flex items-start justify-between gap-4">
         <div>
-          <p className="text-xs font-black uppercase tracking-[0.14em] text-[#7c3aed]">
+          <p className="text-xs font-medium uppercase tracking-[0.14em] text-accent-ink">
             Personal OAuth app
           </p>
-          <h2 className="mt-1 text-xl font-black">Connect {name}</h2>
+          <h2 className="mt-1 text-xl font-medium">Connect {name}</h2>
         </div>
-        <button onClick={close} className="text-sm font-bold text-[#6d6660]">
+        <button onClick={close} className="text-sm font-medium text-secondary">
           Close
         </button>
       </div>
-      <p className="mt-3 max-w-3xl text-sm leading-6 text-[#6d6660]">
+      <p className="mt-3 max-w-3xl text-sm leading-6 text-secondary">
         Create an OAuth app in your{" "}
         {provider === "slack" ? "Slack" : "Google Cloud"} account, add the
         callback URL below, then paste its credentials. They are encrypted and
         used only for your connection.
       </p>
-      <div className="mt-4 rounded-xl bg-[#f7f5f2] p-3">
-        <span className="block text-[10px] font-black uppercase tracking-wider text-[#7d756f]">
+      <div className="mt-4 rounded-lg bg-background p-3">
+        <span className="block text-xs font-medium uppercase tracking-wider text-subtle">
           Redirect / callback URL
         </span>
         <code className="mt-1 block break-all text-xs">{callbackUrl}</code>
@@ -430,7 +421,7 @@ function OAuthConnection({
             clientSecret: clientSecret.trim(),
           })
         }
-        className="mt-5 rounded-lg bg-[#ff4f00] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50"
+        className="button button-primary mt-5 text-sm disabled:opacity-50"
       >
         {busy ? "Opening authorization…" : `Continue to ${name}`}
       </button>
@@ -456,9 +447,9 @@ function ManualConnection({
   const set = (key: string, value: string) =>
     setForm({ ...form, [key]: value });
   return (
-    <section className="mt-6 rounded-2xl border border-[#d8d1ca] bg-white p-6">
+    <section className="card mt-6 border-border-strong p-6">
       <div className="flex justify-between">
-        <h2 className="text-xl font-black">
+        <h2 className="text-xl font-medium">
           New {mode === "email" ? "SMTP" : "HTTP auth"} connection
         </h2>
         <button onClick={close}>Close</button>
@@ -506,7 +497,7 @@ function ManualConnection({
         type="button"
         onClick={save}
         disabled={busy}
-        className="mt-5 rounded-lg bg-[#ff4f00] px-4 py-2 text-sm font-bold text-white disabled:opacity-50"
+        className="button button-primary mt-5 text-sm disabled:opacity-50"
       >
         Save encrypted connection
       </button>
@@ -524,18 +515,20 @@ function HttpCredentials({
   const auth = form.authType || "NONE";
   return (
     <>
-      <label className="text-xs font-bold">
+      <label className="text-xs font-medium">
         Authentication
-        <select
+        <Select
+          label="HTTP authentication"
           value={auth}
-          onChange={(event) => set("authType", event.target.value)}
-          className="mt-2 block w-full rounded-lg border p-2.5 text-sm"
-        >
-          <option>NONE</option>
-          <option>BEARER</option>
-          <option>API_KEY</option>
-          <option>BASIC</option>
-        </select>
+          onChange={(value) => set("authType", value)}
+          className="mt-2 w-full"
+          options={[
+            { value: "NONE", label: "No authentication" },
+            { value: "BEARER", label: "Bearer token" },
+            { value: "API_KEY", label: "API key" },
+            { value: "BASIC", label: "Basic authentication" },
+          ]}
+        />
       </label>
       {auth === "BEARER" && (
         <Input
@@ -590,13 +583,13 @@ function Input({
   type?: string;
 }) {
   return (
-    <label className="text-xs font-bold">
+    <label className="text-xs font-medium">
       {label}
       <input
         type={type}
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className="mt-2 block w-full rounded-lg border border-[#cfc8c1] px-3 py-2.5 text-sm"
+        className="mt-2 block w-full rounded-lg border border-border-strong px-3 py-2.5 text-sm"
       />
     </label>
   );
@@ -610,7 +603,7 @@ function Notice({
 }) {
   return (
     <div
-      className={`mt-5 rounded-xl border p-4 text-sm ${tone === "success" ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-red-200 bg-red-50 text-red-700"}`}
+      className={`mt-5 rounded-lg border p-4 text-sm ${tone === "success" ? "border-success-border bg-success-soft text-success" : "border-danger-border bg-danger-soft text-danger"}`}
     >
       {children}
     </div>

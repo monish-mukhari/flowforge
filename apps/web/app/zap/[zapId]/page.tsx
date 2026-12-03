@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
+import { Select } from "../../../components/Select";
 import { DashboardShell } from "../../../components/DashboardShell";
 import { AppIcon } from "../../../components/AppIcon";
 import { api, getErrorMessage } from "../../../lib/api";
@@ -31,7 +32,6 @@ export default function ZapDetails() {
     Array<{ id: string; name: string; role: string }>
   >([]);
   const [shareOrganizationId, setShareOrganizationId] = useState("");
-  const [shareMenuOpen, setShareMenuOpen] = useState(false);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const router = useRouter();
 
@@ -94,9 +94,6 @@ export default function ZapDetails() {
     !zap?.accessRole || ["OWNER", "ADMIN", "EDITOR"].includes(zap.accessRole);
   const canManage =
     !zap?.accessRole || ["OWNER", "ADMIN"].includes(zap.accessRole);
-  const selectedShareOrganization = organizations.find(
-    (organization) => organization.id === shareOrganizationId,
-  );
   const curl = `curl -X POST "${hookUrl}" -H "Content-Type: application/json" -d '{"customer":{"name":"Ada","email":"ada@example.com"},"payment":{"amount":"0.01"}}'`;
   async function copy(value: string, key: string) {
     await navigator.clipboard.writeText(value);
@@ -238,36 +235,36 @@ export default function ZapDetails() {
 
   return (
     <DashboardShell>
-      <main className="mx-auto w-full max-w-7xl p-4 sm:p-6 lg:p-8 xl:p-10">
+      <main className="workspace-page">
         <Link
           href="/dashboard"
-          className="text-sm font-bold text-[#6d6660] hover:text-black"
+          className="text-sm font-medium text-secondary hover:text-foreground"
         >
           ← All workflows
         </Link>
         {error && (
-          <div className="mt-8 rounded-xl bg-red-50 p-5 text-red-700">
+          <div className="mt-8 rounded-lg bg-danger-soft p-5 text-danger">
             {error}
           </div>
         )}
         {!zap && !error && (
-          <div className="mt-8 h-72 animate-pulse rounded-2xl bg-white" />
+          <div className="mt-8 h-72 animate-pulse rounded-lg bg-surface" />
         )}
         {zap && (
           <>
-            <section className="mt-5 overflow-visible rounded-2xl border border-[#e3ded8] bg-white shadow-[0_1px_2px_rgba(45,37,37,0.04)]">
+            <section className="card mt-5 overflow-visible">
               <div className="flex flex-col gap-6 p-5 sm:p-7 lg:flex-row lg:items-start lg:justify-between">
                 <div className="min-w-0 flex-1">
-                  <div className="mb-2 text-[11px] font-bold uppercase tracking-[0.14em] text-[#8d8580]">
+                  <div className="mb-2 text-xs font-medium uppercase tracking-[0.14em] text-subtle">
                     Workflow
                   </div>
                   <div className="flex flex-wrap items-center gap-3">
-                    <h1 className="min-w-0 text-3xl font-black tracking-[-0.04em] sm:text-4xl">
+                    <h1 className="min-w-0 text-3xl font-medium tracking-[-0.04em] sm:text-4xl">
                       {editing ? (
                         <input
                           value={draftName}
                           onChange={(event) => setDraftName(event.target.value)}
-                          className="w-full max-w-xl rounded-lg border border-[#d8d1ca] px-3 py-2 text-2xl font-black sm:text-3xl"
+                          className="w-full max-w-xl rounded-lg border border-border-strong px-3 py-2 text-2xl font-medium sm:text-3xl"
                         />
                       ) : (
                         zap.name
@@ -276,7 +273,7 @@ export default function ZapDetails() {
                     <WorkflowStatus status={zap.status} />
                   </div>
                   {!editing && zap.description && (
-                    <p className="mt-3 max-w-2xl text-sm leading-6 text-[#6d6660]">
+                    <p className="mt-3 max-w-2xl text-sm leading-6 text-secondary">
                       {zap.description}
                     </p>
                   )}
@@ -287,128 +284,34 @@ export default function ZapDetails() {
                         setDraftDescription(event.target.value)
                       }
                       placeholder="Describe what this workflow does"
-                      className="mt-4 w-full max-w-2xl rounded-lg border border-[#d8d1ca] p-3 text-sm"
+                      className="mt-4 w-full max-w-2xl rounded-lg border border-border-strong p-3 text-sm"
                       rows={2}
                     />
                   )}
-                  <p className="mt-3 truncate font-mono text-[11px] text-[#8d8580]">
+                  <p className="mt-3 truncate font-mono text-xs text-subtle">
                     ID: {zap.id}
                   </p>
                 </div>
                 <div className="flex shrink-0 flex-wrap items-center gap-2 lg:max-w-md lg:justify-end">
                   {!editing && canManage && organizations.length > 0 && (
-                    <div
-                      className="relative order-last mt-3 flex basis-full items-center gap-2 rounded-xl border border-[#d8d1ca] bg-[#faf8f5] p-1.5 transition focus-within:border-[#8d7ce0] focus-within:ring-4 focus-within:ring-[#eee9ff]"
-                      onBlur={(event) => {
-                        if (!event.currentTarget.contains(event.relatedTarget))
-                          setShareMenuOpen(false);
-                      }}
-                    >
-                      <button
-                        type="button"
-                        aria-haspopup="listbox"
-                        aria-expanded={shareMenuOpen}
-                        onClick={() => setShareMenuOpen((open) => !open)}
-                        onKeyDown={(event) => {
-                          if (event.key === "Escape") setShareMenuOpen(false);
-                        }}
-                        className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition hover:bg-white"
-                      >
-                        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#eee9ff] text-[#503eb6]">
-                          <svg
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="1.8"
-                            className="h-4 w-4"
-                            aria-hidden="true"
-                          >
-                            <path d="M4 20V7l8-4 8 4v13M8 20v-5h8v5M8 9h.01M12 9h.01M16 9h.01M8 12h.01M12 12h.01M16 12h.01" />
-                          </svg>
-                        </span>
-                        <span className="min-w-0 flex-1">
-                          <span className="block text-[10px] font-bold uppercase tracking-[0.1em] text-[#8d8580]">
-                            Workspace
-                          </span>
-                          <span className="block max-w-36 truncate text-xs font-bold text-[#2d2525]">
-                            {selectedShareOrganization?.name ??
-                              "Choose workspace"}
-                          </span>
-                        </span>
-                        <svg
-                          viewBox="0 0 20 20"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="2"
-                          className={`h-4 w-4 shrink-0 text-[#8d8580] transition ${shareMenuOpen ? "rotate-180" : ""}`}
-                          aria-hidden="true"
-                        >
-                          <path d="m5 7.5 5 5 5-5" />
-                        </svg>
-                      </button>
-                      {shareMenuOpen && (
-                        <div
-                          role="listbox"
-                          aria-label="Choose a workspace"
-                          className="absolute right-0 top-[calc(100%+8px)] z-40 w-72 overflow-hidden rounded-xl border border-[#ddd6cf] bg-white p-2 shadow-[0_18px_45px_rgba(45,37,37,0.18)]"
-                        >
-                          <div className="px-3 pb-2 pt-1">
-                            <p className="text-xs font-black text-[#2d2525]">
-                              Share to a workspace
-                            </p>
-                            <p className="mt-0.5 text-[11px] leading-4 text-[#8d8580]">
-                              Members will receive access based on their role.
-                            </p>
-                          </div>
-                          <div className="max-h-56 space-y-1 overflow-y-auto">
-                            {organizations.map((organization) => {
-                              const selected =
-                                organization.id === shareOrganizationId;
-                              return (
-                                <button
-                                  key={organization.id}
-                                  type="button"
-                                  role="option"
-                                  aria-selected={selected}
-                                  onClick={() => {
-                                    setShareOrganizationId(organization.id);
-                                    setShareMenuOpen(false);
-                                  }}
-                                  className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition ${selected ? "bg-[#eee9ff] text-[#503eb6]" : "hover:bg-[#f7f5f2]"}`}
-                                >
-                                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#f1eeea] text-xs font-black">
-                                    {organization.name.charAt(0).toUpperCase()}
-                                  </span>
-                                  <span className="min-w-0 flex-1">
-                                    <span className="block truncate text-sm font-bold">
-                                      {organization.name}
-                                    </span>
-                                    <span className="block text-[10px] font-bold uppercase tracking-wide opacity-60">
-                                      {organization.role}
-                                    </span>
-                                  </span>
-                                  {selected && (
-                                    <svg
-                                      viewBox="0 0 20 20"
-                                      fill="none"
-                                      stroke="currentColor"
-                                      strokeWidth="2.2"
-                                      className="h-4 w-4"
-                                      aria-hidden="true"
-                                    >
-                                      <path d="m4 10 4 4 8-8" />
-                                    </svg>
-                                  )}
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      )}
+                    <div className="order-last mt-3 flex basis-full items-center gap-2">
+                      <Select
+                        label="Share workflow with workspace"
+                        value={shareOrganizationId}
+                        onChange={setShareOrganizationId}
+                        className="min-w-0 flex-1"
+                        options={[
+                          { value: "", label: "Choose workspace" },
+                          ...organizations.map((organization) => ({
+                            value: organization.id,
+                            label: organization.name,
+                          })),
+                        ]}
+                      />
                       <button
                         onClick={() => void shareWorkflow()}
                         disabled={!shareOrganizationId || !!busyAction}
-                        className="rounded-lg bg-[#503eb6] px-3.5 py-2.5 text-xs font-bold text-white transition hover:bg-[#42319f] disabled:cursor-not-allowed disabled:bg-[#d8d1ca]"
+                        className="button button-primary disabled:cursor-not-allowed"
                       >
                         {busyAction === "share" ? "Sharing…" : "Share"}
                       </button>
@@ -423,14 +326,14 @@ export default function ZapDetails() {
                           setDraftDescription(zap.description ?? "");
                         }}
                         disabled={!!busyAction}
-                        className="rounded-lg border border-[#d8d1ca] bg-white px-4 py-2.5 text-sm font-bold transition hover:bg-[#f7f5f2] disabled:opacity-50"
+                        className="button button-secondary text-sm disabled:opacity-50"
                       >
                         Cancel
                       </button>
                       <button
                         onClick={saveDetails}
                         disabled={!!busyAction}
-                        className="rounded-lg bg-[#503eb6] px-4 py-2.5 text-sm font-bold text-white transition hover:bg-[#42319f] disabled:opacity-50"
+                        className="button button-primary text-sm disabled:opacity-50"
                       >
                         Save changes
                       </button>
@@ -441,7 +344,7 @@ export default function ZapDetails() {
                       <button
                         onClick={() => lifecycle("publish")}
                         disabled={!!busyAction}
-                        className="rounded-lg bg-[#ff4f00] px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:brightness-95 disabled:opacity-50"
+                        className="button button-primary text-sm disabled:opacity-50"
                       >
                         {busyAction === "publish"
                           ? "Publishing…"
@@ -452,7 +355,7 @@ export default function ZapDetails() {
                   {!editing && canEdit && zap.status !== "ARCHIVED" && (
                     <button
                       onClick={() => router.push(`/zap/create?edit=${zap.id}`)}
-                      className="rounded-lg border border-[#d8d1ca] bg-white px-4 py-2.5 text-sm font-bold transition hover:bg-[#f7f5f2]"
+                      className="button button-secondary text-sm"
                     >
                       Edit workflow
                     </button>
@@ -461,7 +364,7 @@ export default function ZapDetails() {
                     <button
                       onClick={() => lifecycle("pause")}
                       disabled={!!busyAction}
-                      className="rounded-lg border border-[#d8d1ca] bg-white px-4 py-2.5 text-sm font-bold transition hover:bg-[#f7f5f2]"
+                      className="button button-secondary text-sm"
                     >
                       Pause
                     </button>
@@ -470,7 +373,7 @@ export default function ZapDetails() {
                     <button
                       onClick={() => lifecycle("resume")}
                       disabled={!!busyAction}
-                      className="rounded-lg border border-[#d8d1ca] bg-white px-4 py-2.5 text-sm font-bold transition hover:bg-[#f7f5f2]"
+                      className="button button-secondary text-sm"
                     >
                       Resume
                     </button>
@@ -478,6 +381,12 @@ export default function ZapDetails() {
                   {!editing && (
                     <div
                       className="relative"
+                      onKeyDown={(event) => {
+                        if (event.key === "Escape") {
+                          setMoreMenuOpen(false);
+                          event.currentTarget.querySelector("button")?.focus();
+                        }
+                      }}
                       onBlur={(event) => {
                         if (!event.currentTarget.contains(event.relatedTarget))
                           setMoreMenuOpen(false);
@@ -488,7 +397,7 @@ export default function ZapDetails() {
                         aria-haspopup="menu"
                         aria-expanded={moreMenuOpen}
                         onClick={() => setMoreMenuOpen((open) => !open)}
-                        className="flex h-10 w-10 items-center justify-center rounded-lg border border-[#d8d1ca] bg-white text-xl font-bold transition hover:bg-[#f7f5f2]"
+                        className="button button-secondary flex w-10 text-xl"
                         aria-label="More workflow actions"
                       >
                         <span aria-hidden="true">⋯</span>
@@ -496,7 +405,7 @@ export default function ZapDetails() {
                       {moreMenuOpen && (
                         <div
                           role="menu"
-                          className="absolute right-0 top-[calc(100%+8px)] z-40 w-52 rounded-xl border border-[#ddd6cf] bg-white p-1.5 shadow-[0_18px_45px_rgba(45,37,37,0.16)]"
+                          className="dropdown-panel absolute right-0 top-[calc(100%+8px)] z-40 w-52"
                         >
                           <button
                             role="menuitem"
@@ -505,7 +414,7 @@ export default function ZapDetails() {
                               void duplicate();
                             }}
                             disabled={!!busyAction}
-                            className="w-full rounded-lg px-3 py-2.5 text-left text-sm font-bold hover:bg-[#f7f5f2] disabled:opacity-50"
+                            className="w-full rounded-lg px-3 py-2.5 text-left text-sm font-medium hover:bg-background disabled:opacity-50"
                           >
                             Duplicate workflow
                           </button>
@@ -517,14 +426,14 @@ export default function ZapDetails() {
                                 void lifecycle("archive");
                               }}
                               disabled={!!busyAction}
-                              className="w-full rounded-lg px-3 py-2.5 text-left text-sm font-bold hover:bg-[#f7f5f2] disabled:opacity-50"
+                              className="w-full rounded-lg px-3 py-2.5 text-left text-sm font-medium hover:bg-background disabled:opacity-50"
                             >
                               Archive workflow
                             </button>
                           )}
                           {canManage && (
                             <>
-                              <div className="my-1 border-t border-[#e3ded8]" />
+                              <div className="my-1 border-t border-border" />
                               <button
                                 role="menuitem"
                                 onClick={() => {
@@ -532,7 +441,7 @@ export default function ZapDetails() {
                                   setConfirmDelete(true);
                                 }}
                                 disabled={!!busyAction}
-                                className="w-full rounded-lg px-3 py-2.5 text-left text-sm font-bold text-red-700 hover:bg-red-50 disabled:opacity-50"
+                                className="w-full rounded-lg px-3 py-2.5 text-left text-sm font-medium text-danger hover:bg-danger-soft disabled:opacity-50"
                               >
                                 Delete workflow
                               </button>
@@ -545,38 +454,38 @@ export default function ZapDetails() {
                 </div>
               </div>
             </section>
-            <section className="mt-6 rounded-2xl border border-[#e3ded8] bg-white p-5 shadow-[0_1px_2px_rgba(45,37,37,0.03)] sm:p-6">
+            <section className="card mt-6 p-5 sm:p-6">
               <div className="flex items-center gap-3">
                 <AppIcon app={zap.trigger?.type} />
                 <div>
-                  <h2 className="font-bold">Webhook endpoint</h2>
-                  <p className="text-xs text-[#7d756f]">
+                  <h2 className="font-medium">Webhook endpoint</h2>
+                  <p className="text-xs text-subtle">
                     POST JSON here to start this workflow.
                   </p>
                 </div>
               </div>
               <div className="mt-5 flex flex-col gap-2 sm:flex-row">
-                <code className="min-w-0 flex-1 overflow-x-auto rounded-lg border border-[#e3ded8] bg-[#f7f5f2] px-4 py-3 text-xs leading-5">
+                <code className="min-w-0 flex-1 overflow-x-auto rounded-lg border border-border bg-background px-4 py-3 text-xs leading-5">
                   {hookUrl}
                 </code>
                 <button
                   onClick={() => copy(hookUrl, "url")}
-                  className="rounded-lg bg-[#503eb6] px-5 py-3 text-sm font-bold text-white transition hover:bg-[#42319f]"
+                  className="button button-primary text-sm"
                 >
                   {copied === "url" ? "Copied!" : "Copy URL"}
                 </button>
               </div>
             </section>
             <div className="mt-6 grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(380px,0.85fr)]">
-              <section className="min-w-0 rounded-2xl border border-[#e3ded8] bg-white p-5 shadow-[0_1px_2px_rgba(45,37,37,0.03)] sm:p-6">
+              <section className="card min-w-0 p-5 sm:p-6">
                 <div className="flex items-start justify-between gap-3">
                   <div>
-                    <h2 className="text-lg font-black">Workflow steps</h2>
-                    <p className="mt-1 text-xs text-[#7d756f]">
+                    <h2 className="text-lg font-medium">Workflow steps</h2>
+                    <p className="mt-1 text-xs text-subtle">
                       Trigger and actions run from top to bottom.
                     </p>
                   </div>
-                  <span className="shrink-0 rounded-full bg-[#f1eeea] px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-[#6d6660]">
+                  <span className="shrink-0 rounded-full bg-surface-strong px-2.5 py-1 text-xs font-medium uppercase tracking-wide text-secondary">
                     {zap.actions.length + 1} steps
                   </span>
                 </div>
@@ -591,7 +500,7 @@ export default function ZapDetails() {
                     .sort((a, b) => a.sortingOrder - b.sortingOrder)
                     .map((action, index) => (
                       <div key={action.id}>
-                        <div className="ml-7 h-7 w-0.5 bg-[#bdb5ae]" />
+                        <div className="ml-7 h-7 w-0.5 bg-border-strong" />
                         <div className="flex items-stretch gap-2">
                           <div className="min-w-0 flex-1">
                             <ReadOnlyStep
@@ -628,19 +537,19 @@ export default function ZapDetails() {
                     ))}
                 </div>
               </section>
-              <section className="min-w-0 rounded-2xl border border-[#e3ded8] bg-white p-5 shadow-[0_1px_2px_rgba(45,37,37,0.03)] sm:p-6">
-                <h2 className="text-lg font-black">Test the workflow</h2>
-                <p className="mt-1 text-xs text-[#7d756f]">
+              <section className="card min-w-0 p-5 sm:p-6">
+                <h2 className="text-lg font-medium">Test the workflow</h2>
+                <p className="mt-1 text-xs text-subtle">
                   Send a sample payload before going live.
                 </p>
-                <div className="mt-4 rounded-xl bg-[#2d2525] p-5 text-white">
+                <div className="mt-4 rounded-lg border border-border bg-surface-muted p-5 text-foreground">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold uppercase tracking-wider text-white/50">
+                    <span className="text-xs font-medium uppercase tracking-wider text-subtle">
                       Terminal
                     </span>
                     <button
                       onClick={() => copy(curl, "curl")}
-                      className="text-xs font-bold text-[#ff9b70]"
+                      className="text-xs font-medium text-accent-ink"
                     >
                       {copied === "curl" ? "Copied!" : "Copy command"}
                     </button>
@@ -648,7 +557,7 @@ export default function ZapDetails() {
                   <button
                     onClick={captureTestPayload}
                     disabled={!!busyAction}
-                    className="mt-3 rounded-lg bg-white/10 px-3 py-2 text-xs font-bold hover:bg-white/20"
+                    className="mt-3 rounded-lg bg-surface/10 px-3 py-2 text-xs font-medium hover:bg-surface/20"
                   >
                     {busyAction === "capture"
                       ? "Capturing…"
@@ -661,63 +570,67 @@ export default function ZapDetails() {
                           <button
                             key={path}
                             onClick={() => copy(`{${path}}`, "field")}
-                            className="rounded bg-white/10 px-2 py-1 font-mono text-[11px] text-[#ffcfbd] hover:bg-white/20"
+                            className="rounded bg-surface/10 px-2 py-1 font-mono text-xs text-accent-ink hover:bg-accent-soft"
                           >
                             {copied === "field" ? "Copied" : `{${path}}`}
                           </button>
                         ))}
                       </div>
-                      <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-white/10 p-3 font-mono text-xs text-white/80">
+                      <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-surface/10 p-3 font-mono text-xs text-secondary">
                         {JSON.stringify(capture, null, 2)}
                       </pre>
                     </div>
                   )}
-                  <pre className="mt-5 max-h-44 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-white/5 p-3 font-mono text-xs leading-6 text-white/80">
+                  <pre className="mt-5 max-h-44 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-surface/5 p-3 font-mono text-xs leading-6 text-secondary">
                     {curl}
                   </pre>
                 </div>
-                <div className="mt-4 rounded-xl bg-[#f7f5f2] p-4 text-xs leading-5 text-[#6d6660]">
-                  <strong className="text-[#2d2525]">Template tip</strong>
+                <div className="mt-4 rounded-lg bg-background p-4 text-xs leading-5 text-secondary">
+                  <strong className="text-foreground">Template tip</strong>
                   <br />
                   Fields such as{" "}
-                  <code className="rounded bg-[#f1eeea] px-1">
+                  <code className="rounded bg-surface-strong px-1">
                     {"{customer.email}"}
                   </code>{" "}
                   are replaced using values from this webhook JSON.
                 </div>
               </section>
             </div>
-            <section className="mt-6 rounded-2xl border border-[#e3ded8] bg-white p-5 shadow-[0_1px_2px_rgba(45,37,37,0.03)] sm:p-7">
+            <section className="card mt-6 p-5 sm:p-7">
               <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
                 <div>
-                  <h2 className="text-xl font-black">Run history</h2>
-                  <p className="mt-1 text-xs text-[#7d756f]">
+                  <h2 className="text-xl font-medium">Run history</h2>
+                  <p className="mt-1 text-xs text-subtle">
                     Durable runs, step attempts, retries, and replay status
                     refresh every five seconds.
                   </p>
                 </div>
-                <select
+                <Select
+                  label="Filter runs by status"
                   value={runFilter}
-                  onChange={(event) => setRunFilter(event.target.value)}
-                  className="rounded-lg border border-[#d8d1ca] bg-white px-3 py-2 text-xs font-bold"
-                  aria-label="Filter runs by status"
-                >
-                  <option value="">All runs</option>
-                  {[
-                    "QUEUED",
-                    "RUNNING",
-                    "SUCCEEDED",
-                    "FAILED",
-                    "DEAD_LETTER",
-                  ].map((status) => (
-                    <option key={status} value={status}>
-                      {status.replace("_", " ")} ({runSummary[status] ?? 0})
-                    </option>
-                  ))}
-                </select>
+                  onChange={setRunFilter}
+                  options={[
+                    { value: "", label: "All runs" },
+                    ...[
+                      "QUEUED",
+                      "RUNNING",
+                      "SUCCEEDED",
+                      "FAILED",
+                      "DEAD_LETTER",
+                    ].map((status) => ({
+                      value: status,
+                      label: `${status
+                        .toLowerCase()
+                        .replaceAll("_", " ")
+                        .replace(/^./, (letter) =>
+                          letter.toUpperCase(),
+                        )} (${runSummary[status] ?? 0})`,
+                    })),
+                  ]}
+                />
               </div>
               {runs.length === 0 ? (
-                <div className="mt-5 rounded-xl bg-[#f7f5f2] p-5 text-sm text-[#6d6660]">
+                <div className="mt-5 rounded-lg bg-background p-5 text-sm text-secondary">
                   No workflow runs match this filter yet.
                 </div>
               ) : (
@@ -725,7 +638,7 @@ export default function ZapDetails() {
                   {runs.map((run) => (
                     <article
                       key={run.id}
-                      className="overflow-hidden rounded-xl border border-[#e3ded8]"
+                      className="overflow-hidden rounded-lg border border-border"
                     >
                       <button
                         type="button"
@@ -734,33 +647,30 @@ export default function ZapDetails() {
                             current === run.id ? null : run.id,
                           )
                         }
-                        className="flex w-full flex-wrap items-center gap-3 p-4 text-left hover:bg-[#faf8f5]"
+                        className="flex w-full flex-wrap items-center gap-3 p-4 text-left hover:bg-surface-muted"
                       >
                         <RunStatus status={run.status} />
-                        <span className="font-mono text-xs text-[#6d6660]">
+                        <span className="font-mono text-xs text-secondary">
                           {run.id.slice(0, 8)}
                         </span>
-                        <span className="text-xs text-[#7d756f]">
+                        <span className="text-xs text-subtle">
                           Version {run.workflowVersion?.version ?? "legacy"}
                         </span>
-                        <span className="ml-auto text-xs text-[#7d756f]">
+                        <span className="ml-auto text-xs text-subtle">
                           {new Date(run.createdAt).toLocaleString()}
                         </span>
                       </button>
                       {expandedRun === run.id && (
-                        <div className="border-t border-[#e3ded8] bg-[#faf8f5] p-4">
+                        <div className="border-t border-border bg-surface-muted p-4">
                           {run.lastError && (
-                            <div className="mb-3 rounded-lg bg-red-50 p-3 text-xs text-red-700">
+                            <div className="mb-3 rounded-lg bg-danger-soft p-3 text-xs text-danger">
                               {run.lastError}
                             </div>
                           )}
                           <div className="space-y-2">
                             {run.steps.map((step) => (
-                              <details
-                                key={step.id}
-                                className="rounded-lg border border-[#e3ded8] bg-white p-3"
-                              >
-                                <summary className="cursor-pointer text-sm font-bold">
+                              <details key={step.id} className="card p-3">
+                                <summary className="cursor-pointer text-sm font-medium">
                                   {step.sortingOrder + 1}. {step.actionType} —{" "}
                                   {step.status.replace("_", " ")} (
                                   {step.attemptCount}/{step.maxAttempts}{" "}
@@ -777,7 +687,7 @@ export default function ZapDetails() {
                                   />
                                 </div>
                                 {step.attempts.length > 0 && (
-                                  <div className="mt-3 space-y-1 text-xs text-[#6d6660]">
+                                  <div className="mt-3 space-y-1 text-xs text-secondary">
                                     {step.attempts.map((attempt) => (
                                       <div
                                         key={attempt.id}
@@ -790,7 +700,7 @@ export default function ZapDetails() {
                                           {attempt.status.replace("_", " ")}
                                         </span>
                                         {attempt.errorMessage && (
-                                          <span className="text-red-700">
+                                          <span className="text-danger">
                                             {attempt.errorMessage}
                                           </span>
                                         )}
@@ -802,10 +712,10 @@ export default function ZapDetails() {
                             ))}
                           </div>
                           <details className="mt-3">
-                            <summary className="cursor-pointer text-xs font-bold text-[#503eb6]">
+                            <summary className="cursor-pointer text-xs font-medium text-accent-ink">
                               View webhook payload
                             </summary>
-                            <pre className="mt-2 max-h-56 overflow-auto rounded-lg bg-[#2d2525] p-3 font-mono text-xs text-white/80">
+                            <pre className="mt-2 max-h-56 overflow-auto rounded-lg bg-surface-muted p-3 font-mono text-xs text-secondary">
                               {JSON.stringify(run.metadata, null, 2)}
                             </pre>
                           </details>
@@ -814,7 +724,7 @@ export default function ZapDetails() {
                               type="button"
                               onClick={() => replayRun(run.id)}
                               disabled={busyAction === `replay:${run.id}`}
-                              className="mt-4 rounded-lg bg-[#ff4f00] px-4 py-2 text-xs font-bold text-white disabled:opacity-50"
+                              className="button button-primary mt-4 disabled:opacity-50"
                             >
                               {busyAction === `replay:${run.id}`
                                 ? "Replaying…"
@@ -829,16 +739,16 @@ export default function ZapDetails() {
               )}
             </section>
             {versions.length > 0 && (
-              <section className="mt-8 rounded-2xl border border-[#e3ded8] bg-white p-5 sm:p-7">
-                <h2 className="text-xl font-black">Published versions</h2>
+              <section className="card mt-8 p-5 sm:p-7">
+                <h2 className="text-xl font-medium">Published versions</h2>
                 <div className="mt-3 space-y-2">
                   {versions.map((version) => (
                     <div
                       key={version.id}
-                      className="flex justify-between rounded-lg bg-[#f7f5f2] px-3 py-2 text-sm"
+                      className="flex justify-between rounded-lg bg-background px-3 py-2 text-sm"
                     >
                       <span>Version {version.version}</span>
-                      <span className="text-[#7d756f]">
+                      <span className="text-subtle">
                         {new Date(version.publishedAt).toLocaleString()}
                       </span>
                     </div>
@@ -851,26 +761,26 @@ export default function ZapDetails() {
       </main>
       {confirmDelete && zap && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#2d2525]/35 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="delete-workflow-title"
         >
-          <div className="w-full max-w-md rounded-2xl border border-[#e3ded8] bg-white p-6 shadow-2xl">
-            <h2 id="delete-workflow-title" className="text-xl font-black">
+          <div className="card w-full max-w-md p-6 shadow-2xl">
+            <h2 id="delete-workflow-title" className="text-xl font-medium">
               Delete workflow?
             </h2>
-            <p className="mt-2 text-sm leading-6 text-[#6d6660]">
+            <p className="mt-2 text-sm leading-6 text-secondary">
               This permanently deletes{" "}
-              <strong className="text-[#2d2525]">{zap.name}</strong> and its run
-              history. This cannot be undone.
+              <strong className="text-foreground">{zap.name}</strong> and its
+              run history. This cannot be undone.
             </p>
             <div className="mt-6 flex justify-end gap-3">
               <button
                 type="button"
                 onClick={() => setConfirmDelete(false)}
                 disabled={!!busyAction}
-                className="rounded-lg border border-[#d8d1ca] px-4 py-2.5 text-sm font-bold hover:bg-[#f7f5f2] disabled:opacity-50"
+                className="rounded-lg border border-border-strong px-4 py-2.5 text-sm font-medium hover:bg-background disabled:opacity-50"
               >
                 Cancel
               </button>
@@ -878,7 +788,7 @@ export default function ZapDetails() {
                 type="button"
                 onClick={deleteWorkflow}
                 disabled={!!busyAction}
-                className="rounded-lg bg-red-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-red-700 disabled:opacity-50"
+                className="button button-danger text-sm disabled:opacity-50"
               >
                 {busyAction === "delete" ? "Deleting…" : "Delete workflow"}
               </button>
@@ -892,14 +802,14 @@ export default function ZapDetails() {
 
 function WorkflowStatus({ status }: { status: string }) {
   const styles: Record<string, string> = {
-    PUBLISHED: "bg-emerald-50 text-emerald-700 ring-emerald-200",
-    PAUSED: "bg-amber-50 text-amber-700 ring-amber-200",
-    ARCHIVED: "bg-slate-100 text-slate-600 ring-slate-200",
-    DRAFT: "bg-violet-50 text-violet-700 ring-violet-200",
+    PUBLISHED: "bg-success-soft text-success ring-success-border",
+    PAUSED: "bg-warning-soft text-warning ring-warning-border",
+    ARCHIVED: "bg-surface-muted text-secondary ring-border",
+    DRAFT: "bg-accent-soft text-accent-ink ring-accent-border",
   };
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.08em] ring-1 ring-inset ${styles[status] ?? styles.DRAFT}`}
+      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium uppercase tracking-[0.08em] ring-1 ring-inset ${styles[status] ?? styles.DRAFT}`}
     >
       <span
         className="h-1.5 w-1.5 rounded-full bg-current"
@@ -912,15 +822,15 @@ function WorkflowStatus({ status }: { status: string }) {
 
 function RunStatus({ status }: { status: WorkflowRun["status"] }) {
   const styles: Record<WorkflowRun["status"], string> = {
-    QUEUED: "bg-amber-100 text-amber-800",
+    QUEUED: "bg-warning-soft text-warning",
     RUNNING: "bg-blue-100 text-blue-800",
-    SUCCEEDED: "bg-emerald-100 text-emerald-800",
-    FAILED: "bg-red-100 text-red-800",
+    SUCCEEDED: "bg-success-soft text-success",
+    FAILED: "bg-danger-soft text-danger",
     DEAD_LETTER: "bg-rose-950 text-white",
   };
   return (
     <span
-      className={`rounded-full px-2.5 py-1 text-[10px] font-black ${styles[status]}`}
+      className={`rounded-full px-2.5 py-1 text-xs font-medium ${styles[status]}`}
     >
       {status.replace("_", " ")}
     </span>
@@ -937,10 +847,10 @@ function JsonPanel({ label, value }: { label: string; value: unknown }) {
       : null;
   return (
     <div>
-      <div className="mb-1 text-[10px] font-bold uppercase tracking-wider text-[#8d8580]">
+      <div className="mb-1 text-xs font-medium uppercase tracking-wider text-subtle">
         {label}
       </div>
-      <pre className="max-h-44 overflow-auto rounded-lg bg-[#2d2525] p-3 font-mono text-[11px] text-white/80">
+      <pre className="max-h-44 overflow-auto rounded-lg bg-surface-muted p-3 font-mono text-xs text-secondary">
         {value == null ? "—" : JSON.stringify(value, null, 2)}
       </pre>
       {signature && (
@@ -948,9 +858,9 @@ function JsonPanel({ label, value }: { label: string; value: unknown }) {
           href={`https://explorer.solana.com/tx/${encodeURIComponent(signature)}?cluster=devnet`}
           target="_blank"
           rel="noreferrer"
-          className="mt-2 inline-block text-xs font-bold text-[#503eb6] hover:underline"
+          className="mt-2 inline-block text-xs font-medium text-accent-ink hover:underline"
         >
-          View transfer on Solana Explorer ↗
+          View transfer on Solana Explorer
         </a>
       )}
     </div>
@@ -971,20 +881,20 @@ function ReadOnlyStep({
   detail?: string;
 }) {
   return (
-    <div className="flex min-w-0 items-center gap-4 rounded-2xl border border-[#d8d1ca] bg-white p-4">
+    <div className="card flex min-w-0 items-center gap-4 border-border-strong p-4">
       <AppIcon app={app} />
       <div className="min-w-0">
-        <div className="text-[10px] font-bold uppercase tracking-wider text-[#8d8580]">
+        <div className="text-xs font-medium uppercase tracking-wider text-subtle">
           {number}. {label}
         </div>
-        <div className="font-bold">{title}</div>
+        <div className="font-medium">{title}</div>
         {detail && (
-          <div className="mt-0.5 line-clamp-2 break-words text-xs text-[#7d756f]">
+          <div className="mt-0.5 line-clamp-2 break-words text-xs text-subtle">
             {detail}
           </div>
         )}
       </div>
-      <span className="ml-auto text-[#168047]">✓</span>
+      <span className="ml-auto text-success">✓</span>
     </div>
   );
 }

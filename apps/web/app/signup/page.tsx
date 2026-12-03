@@ -42,13 +42,13 @@ export default function Signup() {
   return (
     <AuthLayout mode="signup">
       <div className="fade-up">
-        <p className="text-sm font-bold uppercase tracking-[0.14em] text-[#ff4f00]">
+        <p className="text-sm font-medium uppercase tracking-[0.14em] text-accent-ink">
           Get started free
         </p>
-        <h2 className="mt-2 text-4xl font-black tracking-[-0.045em]">
+        <h2 className="mt-2 text-4xl font-medium tracking-[-0.03em]">
           Create your workspace
         </h2>
-        <p className="mt-3 text-[#6d6660]">
+        <p className="mt-3 text-secondary">
           Your first automated workflow is a few clicks away.
         </p>
         <form onSubmit={submit} className="mt-8 space-y-5">
@@ -74,13 +74,13 @@ export default function Signup() {
             hint="Use 10 or more characters."
           />
           {error && (
-            <div className="rounded-lg bg-red-50 p-3 text-sm text-red-700">
+            <div className="rounded-lg bg-danger-soft p-3 text-sm text-danger">
               {error}
             </div>
           )}
           <button
             disabled={loading}
-            className="w-full rounded-xl bg-[#ff4f00] px-5 py-3.5 font-bold text-white hover:bg-[#d94100] disabled:opacity-60"
+            className="button button-primary button-large w-full disabled:opacity-60"
           >
             {loading ? "Creating account…" : "Create free account"}
           </button>

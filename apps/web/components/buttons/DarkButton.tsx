@@ -1,18 +1,17 @@
-import { ReactNode } from "react";
+"use client";
 
-export const DarkButton = ({
+import type { ReactNode } from "react";
+
+export function DarkButton({
   children,
   onClick,
 }: {
   children: ReactNode;
   onClick: () => void;
-}) => {
+}) {
   return (
-    <div
-      onClick={onClick}
-      className={`bg-purple-800 text-white cursor-pointer rounded hover:shadow-md text-center px-8 py-2 flex flex-col justify-center`}
-    >
+    <button type="button" onClick={onClick} className={"button button-primary"}>
       {children}
-    </div>
+    </button>
   );
-};
+}

@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { AppIcon } from "../../components/AppIcon";
+import { PageHeader } from "../../components/PageHeader";
 import { DashboardShell } from "../../components/DashboardShell";
 import { api, getErrorMessage } from "../../lib/api";
 
@@ -33,37 +35,24 @@ export default function CryptoPage() {
 
   return (
     <DashboardShell>
-      <main className="mx-auto max-w-6xl px-4 py-7 sm:px-6 md:px-8 md:py-10">
-        <header className="max-w-2xl">
-          <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#7c3aed]">
-            Crypto settings
-          </p>
-          <h1 className="mt-2 text-3xl font-bold tracking-[-0.045em] sm:text-4xl">
-            Solana wallet
-          </h1>
-          <p className="mt-3 text-sm leading-6 text-[#6d6660] sm:text-base">
-            Manage the dedicated devnet wallet used by your Solana workflow
-            actions. Signing credentials always remain encrypted server-side.
-          </p>
-        </header>
+      <main className="workspace-page">
+        <PageHeader title="Crypto settings" />
 
         {error && (
-          <div className="mt-6 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+          <div className="mt-6 rounded-lg border border-danger-border bg-danger-soft p-4 text-sm text-danger">
             {error}
           </div>
         )}
 
         {!wallet ? (
-          <section className="relative mt-8 overflow-hidden rounded-3xl border border-[#ddd3f5] bg-white p-7 shadow-[0_12px_40px_rgba(50,35,65,0.06)] sm:p-10">
-            <div className="pointer-events-none absolute right-[-80px] top-[-100px] h-72 w-72 rounded-full bg-[#eadcff] blur-3xl" />
+          <section className="card relative mt-8 overflow-hidden border-accent-border p-7 sm:p-10">
+            <div className="pointer-events-none absolute right-[-80px] top-[-100px] h-72 w-72 rounded-full bg-accent-soft blur-3xl" />
             <div className="relative max-w-xl">
-              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#17131d] text-lg font-bold text-white">
-                S
-              </div>
-              <h2 className="mt-6 text-2xl font-bold tracking-[-0.03em]">
+              <AppIcon app={{ id: "solana", name: "Solana" }} size="lg" />
+              <h2 className="mt-6 text-2xl font-medium tracking-[-0.03em]">
                 Create your execution wallet
               </h2>
-              <p className="mt-3 text-sm leading-6 text-[#6d6660]">
+              <p className="mt-3 text-sm leading-6 text-secondary">
                 Create a dedicated devnet wallet to enable SOL transfers in
                 automations. Fund it with devnet SOL before publishing a
                 transfer workflow.
@@ -72,7 +61,7 @@ export default function CryptoPage() {
                 type="button"
                 onClick={() => void createWallet()}
                 disabled={busy}
-                className="mt-7 rounded-xl bg-[#2d2525] px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-[#171313] disabled:opacity-50"
+                className="button button-primary mt-7 text-sm disabled:opacity-50"
               >
                 {busy ? "Creating…" : "Create Solana wallet"}
               </button>
@@ -80,26 +69,26 @@ export default function CryptoPage() {
           </section>
         ) : (
           <section className="mt-8 grid gap-5 lg:grid-cols-[1.45fr_0.75fr]">
-            <div className="rounded-2xl border border-[#e3ded8] bg-white p-6 shadow-[0_3px_14px_rgba(45,37,37,0.035)] sm:p-7">
+            <div className="card p-6 sm:p-7">
               <div className="flex items-center justify-between gap-4">
                 <div>
-                  <p className="text-xs font-bold uppercase tracking-[0.12em] text-[#8d8580]">
+                  <p className="text-xs font-medium uppercase tracking-[0.12em] text-subtle">
                     Execution wallet
                   </p>
-                  <h2 className="mt-1 text-xl font-bold">Wallet details</h2>
+                  <h2 className="mt-1 text-xl font-medium">Wallet details</h2>
                 </div>
-                <span className="rounded-full bg-[#e3f8eb] px-3 py-1 text-xs font-semibold capitalize text-[#168047]">
+                <span className="rounded-full bg-success-soft px-3 py-1 text-xs font-medium capitalize text-success">
                   {wallet.network}
                 </span>
               </div>
-              <p className="mt-7 text-xs font-bold uppercase tracking-[0.12em] text-[#8d8580]">
+              <p className="mt-7 text-xs font-medium uppercase tracking-[0.12em] text-subtle">
                 Public address
               </p>
-              <div className="mt-2 break-all rounded-xl border border-[#ebe7e2] bg-[#f8f7f5] p-4 font-mono text-sm leading-6 text-[#4c3b71]">
+              <div className="mt-2 break-all rounded-lg border border-border bg-surface-muted p-4 font-mono text-sm leading-6 text-secondary">
                 {wallet.publicKey}
               </div>
-              <div className="mt-5 flex items-start gap-3 rounded-xl bg-[#f4f1fa] p-4 text-xs leading-5 text-[#625571]">
-                <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-white font-bold text-[#6d28d9]">
+              <div className="mt-5 flex items-start gap-3 rounded-lg bg-accent-soft p-4 text-xs leading-5 text-secondary">
+                <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-surface font-medium text-accent-ink">
                   i
                 </span>
                 Only the public address is shown. The encrypted signing key is
@@ -107,24 +96,24 @@ export default function CryptoPage() {
               </div>
             </div>
 
-            <div className="rounded-2xl bg-[#282123] p-6 text-white shadow-[0_12px_35px_rgba(45,37,37,0.14)] sm:p-7">
-              <p className="text-xs font-bold uppercase tracking-[0.12em] text-white/45">
+            <div className="rounded-lg bg-chrome p-6 text-foreground shadow-none sm:p-7">
+              <p className="text-xs font-medium uppercase tracking-[0.12em] text-subtle">
                 Available balance
               </p>
-              <div className="mt-4 text-4xl font-bold tracking-[-0.04em]">
+              <div className="mt-4 text-4xl font-medium tracking-[-0.04em]">
                 {wallet.balanceSol.toFixed(4)}
-                <span className="ml-2 text-lg text-white/55">SOL</span>
+                <span className="ml-2 text-lg text-secondary">SOL</span>
               </div>
-              <p className="mt-3 text-sm leading-6 text-white/55">
+              <p className="mt-3 text-sm leading-6 text-secondary">
                 Devnet funds available for workflow transfers.
               </p>
               <a
                 href={`https://explorer.solana.com/address/${wallet.publicKey}?cluster=devnet`}
                 target="_blank"
                 rel="noreferrer"
-                className="mt-8 inline-flex rounded-xl border border-white/20 px-4 py-2.5 text-sm font-semibold transition hover:bg-white/10"
+                className="button button-secondary mt-8 text-sm hover:bg-surface/10"
               >
-                View on Explorer ↗
+                View on Explorer
               </a>
             </div>
           </section>

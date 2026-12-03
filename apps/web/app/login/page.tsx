@@ -46,13 +46,13 @@ export default function Login() {
   return (
     <AuthLayout mode="login">
       <div className="fade-up">
-        <p className="text-sm font-bold uppercase tracking-[0.14em] text-[#ff4f00]">
+        <p className="text-sm font-medium uppercase tracking-[0.14em] text-accent-ink">
           Welcome back
         </p>
-        <h2 className="mt-2 text-4xl font-black tracking-[-0.045em]">
+        <h2 className="mt-2 text-4xl font-medium tracking-[-0.03em]">
           Log in to your workspace
         </h2>
-        <p className="mt-3 text-[#6d6660]">
+        <p className="mt-3 text-secondary">
           Pick up where your automations left off.
         </p>
         <form onSubmit={submit} className="mt-8 space-y-5">
@@ -71,21 +71,21 @@ export default function Login() {
             placeholder="Your password"
           />
           {error && (
-            <div className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
+            <div className="rounded-lg bg-warning-soft p-3 text-sm text-warning">
               {error}
             </div>
           )}
           <div className="text-right">
             <a
               href="/forgot-password"
-              className="text-sm font-semibold text-[#503eb6] hover:underline"
+              className="text-sm font-medium text-accent-ink hover:underline"
             >
               Forgot password?
             </a>
           </div>
           <button
             disabled={loading}
-            className="w-full rounded-xl bg-[#503eb6] px-5 py-3.5 font-bold text-white hover:bg-[#42319f] disabled:opacity-60"
+            className="button button-primary button-large w-full disabled:opacity-60"
           >
             {loading ? "Logging in…" : "Log in"}
           </button>

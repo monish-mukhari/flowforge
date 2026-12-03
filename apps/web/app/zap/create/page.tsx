@@ -2,6 +2,8 @@
 
 import { Suspense, useEffect, useMemo, useState, type DragEvent } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { Icon } from "../../../components/Icon";
+import { Select } from "../../../components/Select";
 import { Brand } from "../../../components/Brand";
 import { AppIcon } from "../../../components/AppIcon";
 import { api, getErrorMessage } from "../../../lib/api";
@@ -22,7 +24,9 @@ function CreateZapContent() {
   const [availableActions, setAvailableActions] = useState<AppOption[]>([]);
   const [connections, setConnections] = useState<AppConnection[]>([]);
   const [trigger, setTrigger] = useState<AppOption>();
-  const [triggerMetadata, setTriggerMetadata] = useState<Record<string, string>>({});
+  const [triggerMetadata, setTriggerMetadata] = useState<
+    Record<string, string>
+  >({});
   const [actions, setActions] = useState<DraftAction[]>([
     { key: 1, metadata: {} },
   ]);
@@ -87,7 +91,13 @@ function CreateZapContent() {
           if (workflow) {
             setName(workflow.name);
             setTrigger(workflow.trigger?.type);
-            setTriggerMetadata(Object.fromEntries(Object.entries(workflow.trigger?.metadata ?? {}).map(([key, value]) => [key, String(value)])));
+            setTriggerMetadata(
+              Object.fromEntries(
+                Object.entries(workflow.trigger?.metadata ?? {}).map(
+                  ([key, value]) => [key, String(value)],
+                ),
+              ),
+            );
             setActions(
               [...workflow.actions]
                 .sort((a, b) => a.sortingOrder - b.sortingOrder)
@@ -103,14 +113,27 @@ function CreateZapContent() {
             );
             setDirty(false);
           } else if (searchParams.get("template")) {
-            const template = starterTemplates.find((item) => item.id === searchParams.get("template"));
+            const template = starterTemplates.find(
+              (item) => item.id === searchParams.get("template"),
+            );
             if (template) {
-              const selectedTrigger = triggerResponse.data.availableTriggers.find((item: AppOption) => item.id === template.trigger);
+              const selectedTrigger =
+                triggerResponse.data.availableTriggers.find(
+                  (item: AppOption) => item.id === template.trigger,
+                );
               if (selectedTrigger) {
                 setName(template.name);
                 setTrigger(selectedTrigger);
                 setTriggerMetadata(template.triggerMetadata ?? {});
-                setActions(template.actions.map((action, index) => ({ key: Date.now() + index, app: actionResponse.data.availableActions.find((item: AppOption) => item.id === action.id), metadata: { ...action.metadata } })));
+                setActions(
+                  template.actions.map((action, index) => ({
+                    key: Date.now() + index,
+                    app: actionResponse.data.availableActions.find(
+                      (item: AppOption) => item.id === action.id,
+                    ),
+                    metadata: { ...action.metadata },
+                  })),
+                );
                 setSelection({ kind: "trigger" });
                 setDirty(true);
               }
@@ -169,7 +192,10 @@ function CreateZapContent() {
       }
       setAutosaveState("saving");
       void api
-        .patch(`/api/v1/zap/${editId}`, buildPayload(name, trigger!, triggerMetadata, actions))
+        .patch(
+          `/api/v1/zap/${editId}`,
+          buildPayload(name, trigger!, triggerMetadata, actions),
+        )
         .then(() => {
           setDirty(false);
           setAutosaveState("saved");
@@ -178,7 +204,16 @@ function CreateZapContent() {
         .catch(() => setAutosaveState("error"));
     }, 800);
     return () => window.clearTimeout(timer);
-  }, [actions, dirty, editId, loading, name, trigger, triggerMetadata, validationErrors.length]);
+  }, [
+    actions,
+    dirty,
+    editId,
+    loading,
+    name,
+    trigger,
+    triggerMetadata,
+    validationErrors.length,
+  ]);
 
   function updateAction(index: number, next: Partial<DraftAction>) {
     setDirty(true);
@@ -272,14 +307,14 @@ function CreateZapContent() {
   }
 
   return (
-    <main className="min-h-screen bg-[#f6f7f9] [font-family:var(--font-geist-sans)]">
-      <header className="fixed inset-x-0 top-0 z-30 flex h-[72px] items-center justify-between border-b border-[#e8e5e1] bg-white/95 px-4 backdrop-blur-xl sm:px-6">
+    <main className="min-h-screen bg-background [font-family:var(--font-geist-sans)]">
+      <header className="fixed inset-x-0 top-0 z-30 flex h-14 items-center justify-between border-b border-border bg-surface/95 px-4 backdrop-blur-xl sm:px-6">
         <div className="flex items-center gap-4">
-          <Brand compact />
-          <span className="hidden h-6 w-px bg-[#d8d1ca] sm:block" />
+          <Brand compact href="/dashboard" />
+          <span className="hidden h-6 w-px bg-border-strong sm:block" />
           <button
             onClick={() => router.push("/dashboard")}
-            className="hidden text-sm font-semibold text-[#6d6660] hover:text-black sm:block"
+            className="hidden text-sm font-medium text-secondary hover:text-foreground sm:block"
           >
             ← Back to workflows
           </button>
@@ -293,9 +328,9 @@ function CreateZapContent() {
             }}
             maxLength={120}
             aria-label="Workflow name"
-            className="w-64 rounded-md border border-transparent bg-transparent px-2 text-center text-sm font-bold outline-none hover:border-[#d8d1ca] focus:border-[#503eb6]"
+            className="w-64 rounded-md border border-transparent bg-transparent px-2 text-center text-sm font-medium outline-none hover:border-border-strong focus:border-accent"
           />
-          <div className="text-[10px] uppercase tracking-wider text-[#8d8580]">
+          <div className="text-xs uppercase tracking-wider text-subtle">
             {autosaveState === "saving"
               ? "Saving…"
               : autosaveState === "saved"
@@ -313,14 +348,14 @@ function CreateZapContent() {
           <button
             onClick={() => save("draft")}
             disabled={savingMode !== null || loading}
-            className="rounded-xl border border-[#d8d1ca] bg-white px-4 py-2.5 text-sm font-semibold transition hover:border-[#bdb5ae] hover:bg-[#f7f5f2] disabled:opacity-50"
+            className="button button-secondary text-sm disabled:opacity-50"
           >
             {savingMode === "draft" ? "Saving…" : "Save draft"}
           </button>
           <button
             onClick={() => save("publish")}
             disabled={savingMode !== null || loading}
-            className="rounded-xl bg-[#2d2525] px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#171313] disabled:opacity-50"
+            className="button button-primary text-sm disabled:opacity-50"
           >
             {savingMode === "publish" ? "Publishing…" : "Publish"}
           </button>
@@ -328,11 +363,11 @@ function CreateZapContent() {
       </header>
 
       <section
-        className={`grid-canvas min-h-screen px-4 pb-24 pt-28 transition-all ${selection ? "lg:pr-[430px]" : ""}`}
+        className={`grid-canvas min-h-screen px-4 pb-24 pt-24 transition-all ${selection ? "lg:pr-[430px]" : ""}`}
       >
         <div className="mx-auto w-full max-w-xl">
           <div className="mb-8 text-center">
-            <span className="rounded-full border border-[#d8d1ca] bg-white px-3 py-1.5 text-xs font-semibold text-[#6d6660]">
+            <span className="border border-border bg-surface rounded-full border-border-strong px-3 py-1.5 text-xs font-medium text-secondary">
               Click a step to configure it
             </span>
           </div>
@@ -365,7 +400,7 @@ function CreateZapContent() {
               }}
               className={
                 draggedIndex !== null && draggedIndex !== index
-                  ? "rounded-2xl outline outline-2 outline-offset-4 outline-transparent hover:outline-[#8f7cff]"
+                  ? "rounded-lg outline outline-2 outline-offset-4 outline-transparent hover:outline-accent"
                   : ""
               }
             >
@@ -410,7 +445,7 @@ function CreateZapContent() {
             </div>
           ))}
           {error && (
-            <div className="mx-auto mt-8 max-w-md rounded-xl border border-red-200 bg-red-50 p-4 text-center text-sm font-medium text-red-700">
+            <div className="mx-auto mt-8 max-w-md rounded-lg border border-danger-border bg-danger-soft p-4 text-center text-sm font-medium text-danger">
               {error}
             </div>
           )}
@@ -418,15 +453,15 @@ function CreateZapContent() {
       </section>
 
       {selection && (
-        <aside className="fixed inset-y-0 right-0 z-40 w-full overflow-y-auto border-l border-[#d8d1ca] bg-white pt-16 shadow-2xl sm:w-[420px]">
-          <div className="flex items-center justify-between border-b border-[#e3ded8] px-6 py-5">
+        <aside className="fixed bottom-0 right-0 top-14 z-30 w-full overflow-y-auto border-l border-border-strong bg-surface shadow-2xl sm:w-[420px]">
+          <div className="flex items-center justify-between border-b border-border px-6 py-5">
             <div>
-              <div className="text-xs font-bold uppercase tracking-[0.12em] text-[#8d8580]">
+              <div className="text-xs font-medium uppercase tracking-[0.12em] text-subtle">
                 {selection.kind === "trigger"
                   ? "Trigger"
                   : `Action ${selection.index + 1}`}
               </div>
-              <h2 className="mt-1 text-xl font-black">
+              <h2 className="mt-1 text-xl font-medium">
                 {selection.kind === "trigger"
                   ? trigger?.name || "Choose an app"
                   : selectedAction?.app?.name || "Choose an app"}
@@ -434,7 +469,7 @@ function CreateZapContent() {
             </div>
             <button
               onClick={() => setSelection(null)}
-              className="flex h-9 w-9 items-center justify-center rounded-full hover:bg-[#f1eeea]"
+              className="flex h-9 w-9 items-center justify-center rounded-full hover:bg-surface-strong"
               aria-label="Close"
             >
               ×
@@ -442,7 +477,7 @@ function CreateZapContent() {
           </div>
           <div className="p-6">
             {loading && (
-              <div className="h-36 animate-pulse rounded-xl bg-[#f1eeea]" />
+              <div className="h-36 animate-pulse rounded-lg bg-surface-strong" />
             )}
             {!loading && selection.kind === "trigger" && (
               <Chooser
@@ -450,18 +485,56 @@ function CreateZapContent() {
                 selectedId={trigger?.id}
                 onSelect={(app) => {
                   setTrigger(app);
-                  setTriggerMetadata(app.id === "schedule" ? { intervalSeconds: "60" } : app.id === "polling" ? { intervalSeconds: "60", method: "GET" } : {});
+                  setTriggerMetadata(
+                    app.id === "schedule"
+                      ? { intervalSeconds: "60" }
+                      : app.id === "polling"
+                        ? { intervalSeconds: "60", method: "GET" }
+                        : {},
+                  );
                   setDirty(true);
                 }}
                 title="Trigger event"
               />
             )}
-            {!loading && selection.kind === "trigger" && trigger && (trigger.id === "schedule" || trigger.id === "polling") && (
-              <div className="mt-5 space-y-3">
-                <label className="block text-sm font-semibold">Interval (seconds)<input className="mt-1 w-full rounded-lg border p-2" value={triggerMetadata.intervalSeconds ?? "60"} onChange={(e) => { setTriggerMetadata({ ...triggerMetadata, intervalSeconds: e.target.value }); setDirty(true); }} /></label>
-                {trigger.id === "polling" && <label className="block text-sm font-semibold">HTTPS URL<input className="mt-1 w-full rounded-lg border p-2" value={triggerMetadata.url ?? ""} onChange={(e) => { setTriggerMetadata({ ...triggerMetadata, url: e.target.value }); setDirty(true); }} placeholder="https://api.example.com/feed" /></label>}
-              </div>
-            )}
+            {!loading &&
+              selection.kind === "trigger" &&
+              trigger &&
+              (trigger.id === "schedule" || trigger.id === "polling") && (
+                <div className="mt-5 space-y-3">
+                  <label className="block text-sm font-medium">
+                    Interval (seconds)
+                    <input
+                      className="mt-1 w-full rounded-lg border p-2"
+                      value={triggerMetadata.intervalSeconds ?? "60"}
+                      onChange={(e) => {
+                        setTriggerMetadata({
+                          ...triggerMetadata,
+                          intervalSeconds: e.target.value,
+                        });
+                        setDirty(true);
+                      }}
+                    />
+                  </label>
+                  {trigger.id === "polling" && (
+                    <label className="block text-sm font-medium">
+                      HTTPS URL
+                      <input
+                        className="mt-1 w-full rounded-lg border p-2"
+                        value={triggerMetadata.url ?? ""}
+                        onChange={(e) => {
+                          setTriggerMetadata({
+                            ...triggerMetadata,
+                            url: e.target.value,
+                          });
+                          setDirty(true);
+                        }}
+                        placeholder="https://api.example.com/feed"
+                      />
+                    </label>
+                  )}
+                </div>
+              )}
             {!loading &&
               selection.kind === "action" &&
               !selectedAction?.app && (
@@ -503,7 +576,7 @@ function CreateZapContent() {
 
 export default function CreateZap() {
   return (
-    <Suspense fallback={<main className="min-h-screen bg-[#f7f5f2]" />}>
+    <Suspense fallback={<main className="min-h-screen bg-background" />}>
       <CreateZapContent />
     </Suspense>
   );
@@ -555,12 +628,12 @@ function StepCard({
           onMove(1);
         }
       }}
-      className={`soft-shadow relative flex w-full items-center gap-4 rounded-2xl border-2 bg-white p-5 text-left transition ${active ? "border-[#503eb6] ring-4 ring-[#e9e5ff]" : "border-[#d8d1ca] hover:border-[#8d8580]"}`}
+      className={`soft-shadow relative flex w-full items-center gap-4 rounded-lg border-2 bg-surface p-5 text-left transition ${active ? "border-accent ring-4 ring-accent-soft" : "border-border-strong hover:border-subtle"}`}
       aria-keyshortcuts={draggable ? "Alt+ArrowUp Alt+ArrowDown" : undefined}
     >
       {draggable && (
         <span
-          className="cursor-grab select-none text-xl leading-none text-[#8d8580] active:cursor-grabbing"
+          className="cursor-grab select-none text-xl leading-none text-subtle active:cursor-grabbing"
           title="Drag to reorder. You can also press Alt + Up or Alt + Down."
           aria-hidden="true"
         >
@@ -569,16 +642,16 @@ function StepCard({
       )}
       <AppIcon app={app} size="lg" />
       <div className="min-w-0 flex-1">
-        <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#8d8580]">
+        <div className="text-xs font-medium uppercase tracking-[0.14em] text-subtle">
           {number}. {label}
         </div>
-        <div className="mt-1 truncate text-lg font-bold">{title}</div>
-        <div className="mt-1 truncate text-sm text-[#6d6660]">
+        <div className="mt-1 truncate text-lg font-medium">{title}</div>
+        <div className="mt-1 truncate text-sm text-secondary">
           {description}
         </div>
       </div>
       <span
-        className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold ${complete ? "bg-[#dff7e8] text-[#126b38]" : "bg-[#fff0e8] text-[#d94100]"}`}
+        className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-medium ${complete ? "bg-success-soft text-success" : "bg-accent-soft text-accent-ink"}`}
       >
         {complete ? "✓" : "!"}
       </span>
@@ -588,7 +661,7 @@ function StepCard({
             event.stopPropagation();
             onRemove();
           }}
-          className="absolute -right-3 -top-3 flex h-7 w-7 items-center justify-center rounded-full border border-[#d8d1ca] bg-white text-sm text-[#8d8580] hover:text-red-600"
+          className="border border-border bg-surface absolute -right-3 -top-3 flex h-7 w-7 items-center justify-center rounded-full border-border-strong text-sm text-subtle hover:text-danger"
         >
           ×
         </span>
@@ -600,11 +673,11 @@ function StepCard({
 function InsertLine({ onInsert }: { onInsert: () => void }) {
   return (
     <div className="group relative mx-auto flex h-12 w-full items-center justify-center">
-      <div className="absolute h-full w-0.5 bg-[#a9a19a]" />
+      <div className="absolute h-full w-0.5 bg-subtle" />
       <button
         type="button"
         onClick={onInsert}
-        className="relative z-10 flex h-7 w-7 items-center justify-center rounded-full border border-[#8d8580] bg-white text-lg leading-none text-[#6d6660] opacity-0 shadow-sm transition hover:border-[#503eb6] hover:text-[#503eb6] focus:opacity-100 group-hover:opacity-100"
+        className="relative z-10 flex h-7 w-7 items-center justify-center rounded-full border border-subtle bg-surface text-lg leading-none text-secondary opacity-0 shadow-sm transition hover:border-accent hover:text-accent-ink focus:opacity-100 group-hover:opacity-100"
         aria-label="Insert an action here"
       >
         +
@@ -626,18 +699,18 @@ function Chooser({
 }) {
   return (
     <div>
-      <p className="mb-3 text-sm font-bold">{title}</p>
+      <p className="mb-3 text-sm font-medium">{title}</p>
       <div className="space-y-3">
         {items.map((app) => (
           <button
             key={app.id}
             onClick={() => onSelect(app)}
-            className={`flex w-full items-center gap-4 rounded-xl border p-4 text-left hover:bg-[#f7f5f2] ${selectedId === app.id ? "border-[#503eb6] bg-[#f7f5ff] ring-2 ring-[#ebe8ff]" : "border-[#d8d1ca]"}`}
+            className={`flex w-full items-center gap-4 rounded-lg border p-4 text-left hover:bg-background ${selectedId === app.id ? "border-accent bg-accent-soft ring-2 ring-accent-soft" : "border-border-strong"}`}
           >
             <AppIcon app={app} />
             <div>
-              <div className="font-bold">{app.name}</div>
-              <div className="mt-0.5 text-xs text-[#7d756f]">
+              <div className="font-medium">{app.name}</div>
+              <div className="mt-0.5 text-xs text-subtle">
                 {app.description ||
                   (app.id === "webhook"
                     ? "Catch a POST request"
@@ -645,7 +718,7 @@ function Chooser({
               </div>
             </div>
             {selectedId === app.id && (
-              <span className="ml-auto text-[#503eb6]">✓</span>
+              <span className="ml-auto text-accent-ink">✓</span>
             )}
           </button>
         ))}
@@ -674,21 +747,21 @@ function ActionConfiguration({
   const metadata = action.metadata;
   return (
     <div>
-      <div className="mb-6 flex items-center gap-3 rounded-xl bg-[#f7f5f2] p-3">
+      <div className="mb-6 flex items-center gap-3 rounded-lg bg-background p-3">
         <AppIcon app={action.app} />
-        <div className="font-bold">{action.app?.name}</div>
+        <div className="font-medium">{action.app?.name}</div>
         <button
           onClick={onChangeApp}
-          className="ml-auto text-xs font-bold text-[#503eb6] hover:underline"
+          className="ml-auto text-xs font-medium text-accent-ink hover:underline"
         >
           Change
         </button>
       </div>
-      <div className="rounded-xl border border-[#e3ded8] p-4">
-        <h3 className="font-bold">Configure action</h3>
-        <p className="mt-1 text-xs leading-5 text-[#7d756f]">
+      <div className="rounded-lg border border-border p-4">
+        <h3 className="font-medium">Configure action</h3>
+        <p className="mt-1 text-xs leading-5 text-subtle">
           Use values like{" "}
-          <code className="rounded bg-[#f1eeea] px-1">
+          <code className="rounded bg-surface-strong px-1">
             {"{customer.email}"}
           </code>{" "}
           to insert data from the webhook payload.
@@ -720,22 +793,22 @@ function ActionConfiguration({
         )}
         {action.app?.id === "solana" && (
           <div className="mt-5 space-y-4">
-            <div className="rounded-xl border border-[#ddd3f5] bg-[#f8f4ff] p-4">
-              <div className="text-[10px] font-black uppercase tracking-[0.12em] text-[#7c3aed]">
+            <div className="rounded-lg border border-accent-border bg-accent-soft p-4">
+              <div className="text-xs font-medium uppercase tracking-[0.12em] text-accent-ink">
                 Solana devnet wallet
               </div>
               {solanaWallet ? (
                 <>
-                  <div className="mt-2 break-all font-mono text-xs text-[#4c3b71]">
+                  <div className="mt-2 break-all font-mono text-xs text-secondary">
                     {solanaWallet.publicKey}
                   </div>
-                  <p className="mt-2 text-xs leading-5 text-[#6d6660]">
+                  <p className="mt-2 text-xs leading-5 text-secondary">
                     This wallet sends the SOL when the webhook runs.
                   </p>
                 </>
               ) : (
                 <>
-                  <p className="mt-1 text-xs leading-5 text-[#6d6660]">
+                  <p className="mt-1 text-xs leading-5 text-secondary">
                     Create your FlowForge devnet wallet before publishing this
                     transfer automation.
                   </p>
@@ -743,7 +816,7 @@ function ActionConfiguration({
                     type="button"
                     onClick={onCreateWallet}
                     disabled={walletBusy}
-                    className="mt-3 rounded-lg bg-[#503eb6] px-3 py-2 text-xs font-bold text-white disabled:opacity-50"
+                    className="button button-primary mt-3 disabled:opacity-50"
                   >
                     {walletBusy ? "Creating…" : "Create Solana wallet"}
                   </button>
@@ -858,11 +931,18 @@ function ActionConfiguration({
           </div>
         )}
       </div>
-      <div className="mt-5 rounded-xl bg-[#eef8f2] p-4 text-sm text-[#25613d]">
-        <strong>✓ Saved in this draft</strong>
-        <p className="mt-1 text-xs leading-5">
-          Your configuration will be stored when you publish the workflow.
-        </p>
+      <div className="draft-notice" role="status">
+        <span className="draft-notice-icon">
+          <Icon name="check" size={16} />
+        </span>
+        <div>
+          <strong className="block text-sm font-medium">
+            Ready in your draft
+          </strong>
+          <p className="mt-1 text-xs leading-5 text-secondary">
+            These settings will be included when you save or publish.
+          </p>
+        </div>
       </div>
     </div>
   );
@@ -888,25 +968,29 @@ function ConnectionSelect({
   );
   return (
     <label className="block">
-      <span className="mb-2 block text-xs font-bold">Connection</span>
-      <select
+      <span className="mb-2 block text-xs font-medium">Connection</span>
+      <Select
+        label="Connection"
         value={value}
-        onChange={(event) => onChange(event.target.value)}
-        className="w-full rounded-lg border border-[#cfc8c1] bg-white px-3 py-2.5 text-sm"
-      >
-        <option value="">
-          {optional ? "Use default configuration" : "Choose a connection"}
-        </option>
-        {matching.map((connection) => (
-          <option key={connection.id} value={connection.id}>
-            {connection.name}
-          </option>
-        ))}
-      </select>
+        onChange={onChange}
+        className="w-full"
+        options={[
+          {
+            value: "",
+            label: optional
+              ? "Use default configuration"
+              : "Choose a connection",
+          },
+          ...matching.map((connection) => ({
+            value: connection.id,
+            label: connection.name,
+          })),
+        ]}
+      />
       {matching.length === 0 && (
         <a
           href="/connections"
-          className="mt-2 inline-block text-xs font-bold text-[#503eb6] hover:underline"
+          className="mt-2 inline-block text-xs font-medium text-accent-ink hover:underline"
         >
           Create a {connectorKey} connection
         </a>
@@ -928,16 +1012,14 @@ function SelectField({
 }) {
   return (
     <label className="block">
-      <span className="mb-2 block text-xs font-bold">{label}</span>
-      <select
+      <span className="mb-2 block text-xs font-medium">{label}</span>
+      <Select
+        label={label}
         value={value}
-        onChange={(event) => onChange(event.target.value)}
-        className="w-full rounded-lg border border-[#cfc8c1] bg-white px-3 py-2.5 text-sm"
-      >
-        {options.map((option) => (
-          <option key={option}>{option}</option>
-        ))}
-      </select>
+        onChange={onChange}
+        className="w-full"
+        options={options.map((option) => ({ value: option, label: option }))}
+      />
     </label>
   );
 }
@@ -955,12 +1037,12 @@ function Field({
 }) {
   return (
     <label className="block">
-      <span className="mb-2 block text-xs font-bold">{label}</span>
+      <span className="mb-2 block text-xs font-medium">{label}</span>
       <input
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        className="w-full rounded-lg border border-[#cfc8c1] px-3 py-2.5 text-sm outline-none focus:border-[#503eb6] focus:ring-2 focus:ring-[#ebe8ff]"
+        className="w-full rounded-lg border border-border-strong px-3 py-2.5 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent-soft"
       />
     </label>
   );
@@ -978,13 +1060,13 @@ function TextArea({
 }) {
   return (
     <label className="block">
-      <span className="mb-2 block text-xs font-bold">{label}</span>
+      <span className="mb-2 block text-xs font-medium">{label}</span>
       <textarea
         rows={5}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        className="max-h-52 w-full resize-none overflow-y-auto rounded-lg border border-[#cfc8c1] px-3 py-2.5 text-sm outline-none focus:border-[#503eb6] focus:ring-2 focus:ring-[#ebe8ff]"
+        className="max-h-52 w-full resize-none overflow-y-auto rounded-lg border border-border-strong px-3 py-2.5 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent-soft"
       />
     </label>
   );
@@ -1102,11 +1184,17 @@ function validateAction(action: DraftAction) {
   return [];
 }
 
-function validateDraft(name: string, trigger: AppOption | undefined, triggerMetadata: Record<string, string>, actions: DraftAction[]) {
+function validateDraft(
+  name: string,
+  trigger: AppOption | undefined,
+  triggerMetadata: Record<string, string>,
+  actions: DraftAction[],
+) {
   const errors: string[] = [];
   if (!name.trim()) errors.push("Give the workflow a name.");
   if (!trigger) errors.push("Choose a trigger.");
-  if (trigger?.id === "polling" && !triggerMetadata.url?.startsWith("https://")) errors.push("Polling triggers require an HTTPS URL.");
+  if (trigger?.id === "polling" && !triggerMetadata.url?.startsWith("https://"))
+    errors.push("Polling triggers require an HTTPS URL.");
   if (!actions.length) errors.push("Add at least one action.");
   actions.forEach((action) => errors.push(...validateAction(action)));
   return [...new Set(errors)];

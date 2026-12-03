@@ -3,7 +3,11 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { PageHeader } from "../../components/PageHeader";
 import { DashboardShell } from "../../components/DashboardShell";
+import { Icon, type IconName } from "../../components/Icon";
+import { Select } from "../../components/Select";
+import { AppIconStrip } from "../../components/AppIconStrip";
 import { AppIcon } from "../../components/AppIcon";
 import { api, getErrorMessage } from "../../lib/api";
 import type { Zap } from "../../lib/types";
@@ -83,36 +87,27 @@ export default function Dashboard() {
 
   return (
     <DashboardShell>
-      <main className="mx-auto max-w-6xl px-4 py-7 sm:px-6 md:px-8 md:py-9">
-        <header className="flex flex-col justify-between gap-6 sm:flex-row sm:items-end">
-          <div>
-            <p className="text-xs font-black uppercase tracking-[0.16em] text-[#7c3aed]">
-              Workspace overview
-            </p>
-            <h1 className="mt-2 text-3xl font-black tracking-[-0.045em] sm:text-4xl">
-              Your workflows
-            </h1>
-            <p className="mt-2 max-w-xl text-sm leading-6 text-[#6d6660] sm:text-base">
-              Create automations, check what is live, and jump back into any
-              workflow.
-            </p>
-          </div>
-          <Link
-            href="/zap/create"
-            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#ff4f00] px-5 py-3 text-sm font-bold text-white shadow-sm transition hover:-translate-y-0.5 hover:bg-[#d94100]"
-          >
-            <span className="text-lg leading-none">+</span>
-            Create workflow
-          </Link>
-        </header>
+      <main className="workspace-page dashboard-home">
+        <PageHeader
+          title="Your workflows"
+          actions={
+            <Link
+              href="/zap/create"
+              className="button button-primary gap-2 text-sm"
+            >
+              <Icon name="plus" size={16} />
+              Create workflow
+            </Link>
+          }
+        />
 
         {error && (
-          <div className="mt-6 flex items-start justify-between gap-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          <div className="mt-6 flex items-start justify-between gap-4 rounded-lg border border-danger-border bg-danger-soft px-4 py-3 text-sm text-danger">
             <span>{error}</span>
             <button
               type="button"
               onClick={() => setError("")}
-              className="font-black"
+              className="font-medium"
               aria-label="Dismiss error"
             >
               ×
@@ -121,12 +116,12 @@ export default function Dashboard() {
         )}
 
         <section
-          className="mt-7 grid gap-px overflow-hidden rounded-2xl border border-[#e3ded8] bg-[#e3ded8] sm:grid-cols-2 lg:grid-cols-4"
+          className="mt-7 grid gap-px overflow-hidden rounded-lg border border-border bg-border sm:grid-cols-2 lg:grid-cols-4"
           aria-label="Workflow summary"
         >
           {loading ? (
             [1, 2, 3, 4].map((item) => (
-              <div key={item} className="h-20 animate-pulse bg-white" />
+              <div key={item} className="h-20 animate-pulse bg-surface" />
             ))
           ) : (
             <>
@@ -152,12 +147,12 @@ export default function Dashboard() {
         </section>
 
         <div className="mt-6">
-          <section className="overflow-hidden rounded-2xl border border-[#e3ded8] bg-white">
-            <div className="border-b border-[#e3ded8] p-4 sm:p-5">
+          <section className="card overflow-hidden">
+            <div className="border-b border-border p-4 sm:p-5">
               <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
                 <div>
-                  <h2 className="text-lg font-black">All workflows</h2>
-                  <p className="mt-1 text-xs text-[#7d756f]">
+                  <h2 className="text-lg font-medium">All workflows</h2>
+                  <p className="mt-1 text-xs text-subtle">
                     {loading
                       ? "Loading your workspace…"
                       : `${visibleZaps.length} of ${zaps.length} shown`}
@@ -166,39 +161,35 @@ export default function Dashboard() {
                 <div className="flex flex-col gap-2 sm:flex-row">
                   <label className="relative block">
                     <span className="sr-only">Search workflows</span>
-                    <svg
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8d8580]"
-                      aria-hidden="true"
-                    >
-                      <circle cx="11" cy="11" r="6.5" />
-                      <path d="m16 16 4 4" strokeLinecap="round" />
-                    </svg>
+                    <Icon
+                      name="search"
+                      size={16}
+                      className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-subtle"
+                    />
                     <input
                       value={query}
                       onChange={(event) => setQuery(event.target.value)}
                       placeholder="Search workflows"
-                      className="h-10 w-full rounded-lg border border-[#d8d1ca] bg-[#faf9f7] pl-9 pr-3 text-sm outline-none transition placeholder:text-[#9a928c] focus:border-[#7c3aed] focus:bg-white sm:w-56"
+                      className="h-10 w-full rounded-lg border border-border-strong bg-surface-muted pl-9 pr-3 text-sm outline-none transition placeholder:text-subtle focus:border-accent focus:bg-surface sm:w-56"
                     />
                   </label>
                   <label>
                     <span className="sr-only">Filter by status</span>
-                    <select
+                    <Select
+                      label="Filter by status"
                       value={statusFilter}
-                      onChange={(event) =>
-                        setStatusFilter(event.target.value as StatusFilter)
+                      onChange={(value) =>
+                        setStatusFilter(value as StatusFilter)
                       }
-                      className="h-10 w-full rounded-lg border border-[#d8d1ca] bg-[#faf9f7] px-3 text-sm font-semibold outline-none focus:border-[#7c3aed] sm:w-36"
-                    >
-                      <option value="ALL">All statuses</option>
-                      <option value="PUBLISHED">Published</option>
-                      <option value="DRAFT">Draft</option>
-                      <option value="PAUSED">Paused</option>
-                      <option value="ARCHIVED">Archived</option>
-                    </select>
+                      className="w-full sm:w-40"
+                      options={[
+                        { value: "ALL", label: "All statuses" },
+                        { value: "PUBLISHED", label: "Published" },
+                        { value: "DRAFT", label: "Draft" },
+                        { value: "PAUSED", label: "Paused" },
+                        { value: "ARCHIVED", label: "Archived" },
+                      ]}
+                    />
                   </label>
                 </div>
               </div>
@@ -209,11 +200,11 @@ export default function Dashboard() {
 
             {!loading && zaps.length > 0 && visibleZaps.length === 0 && (
               <div className="px-6 py-16 text-center">
-                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-[#f1eeea] text-xl">
-                  ⌕
+                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-lg bg-surface-strong text-xl">
+                  <Icon name="search" size={20} />
                 </div>
-                <h3 className="mt-4 font-black">No matching workflows</h3>
-                <p className="mt-2 text-sm text-[#6d6660]">
+                <h3 className="mt-4 font-medium">No matching workflows</h3>
+                <p className="mt-2 text-sm text-secondary">
                   Try another search or status filter.
                 </p>
                 <button
@@ -222,7 +213,7 @@ export default function Dashboard() {
                     setQuery("");
                     setStatusFilter("ALL");
                   }}
-                  className="mt-5 text-sm font-bold text-[#7c3aed] hover:underline"
+                  className="mt-5 text-sm font-medium text-accent-ink hover:underline"
                 >
                   Clear filters
                 </button>
@@ -230,65 +221,29 @@ export default function Dashboard() {
             )}
 
             {!loading && visibleZaps.length > 0 && (
-              <div className="grid gap-4 bg-[#faf9f7] p-4 sm:p-5 lg:grid-cols-2">
-                {visibleZaps.map((zap) => (
-                  <WorkflowCard
-                    key={zap.id}
-                    zap={zap}
-                    copied={copied === zap.id}
-                    deleting={deletingId === zap.id}
-                    onCopy={() => void copyHook(zap)}
-                    onDelete={() => setPendingDelete(zap)}
-                  />
-                ))}
-              </div>
+              <>
+                <WorkflowTable
+                  zaps={visibleZaps}
+                  copied={copied}
+                  deletingId={deletingId}
+                  onCopy={(zap) => void copyHook(zap)}
+                  onDelete={setPendingDelete}
+                />
+                <div className="grid gap-3 p-4 xl:hidden">
+                  {visibleZaps.map((zap) => (
+                    <WorkflowCard
+                      key={zap.id}
+                      zap={zap}
+                      copied={copied === zap.id}
+                      deleting={deletingId === zap.id}
+                      onCopy={() => void copyHook(zap)}
+                      onDelete={() => setPendingDelete(zap)}
+                    />
+                  ))}
+                </div>
+              </>
             )}
           </section>
-
-          <aside className="hidden">
-            <section className="rounded-2xl border border-[#e3ded8] bg-white p-5">
-              <p className="text-xs font-black uppercase tracking-[0.14em] text-[#7c3aed]">
-                Quick actions
-              </p>
-              <div className="mt-4 space-y-2">
-                <QuickLink
-                  href="/templates"
-                  icon="template"
-                  title="Start from a template"
-                  copy="Use a ready-made workflow"
-                />
-                <QuickLink
-                  href="/connections"
-                  icon="connection"
-                  title="Connect an app"
-                  copy="Add OAuth or SMTP access"
-                />
-                <QuickLink
-                  href="/runs"
-                  icon="run"
-                  title="View run history"
-                  copy="Inspect attempts and errors"
-                />
-              </div>
-            </section>
-
-            <section className="overflow-hidden rounded-2xl border border-[#dcd2f7] bg-gradient-to-br from-[#f5efff] to-[#fff7fb] p-5">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white text-[#7c3aed] shadow-sm">
-                <DashboardIcon name="spark" />
-              </div>
-              <h2 className="mt-4 text-lg font-black">Build your next flow</h2>
-              <p className="mt-2 text-sm leading-6 text-[#6d6660]">
-                Combine webhooks, schedules, or polling with integrations and
-                logic blocks.
-              </p>
-              <Link
-                href="/zap/create"
-                className="mt-5 inline-flex items-center gap-2 text-sm font-black text-[#6d28d9] hover:underline"
-              >
-                Open the builder <span aria-hidden="true">→</span>
-              </Link>
-            </section>
-          </aside>
         </div>
       </main>
 
@@ -301,6 +256,115 @@ export default function Dashboard() {
         />
       )}
     </DashboardShell>
+  );
+}
+
+function WorkflowTable({
+  zaps,
+  copied,
+  deletingId,
+  onCopy,
+  onDelete,
+}: {
+  zaps: Zap[];
+  copied: string | null;
+  deletingId: string | null;
+  onCopy: (zap: Zap) => void;
+  onDelete: (zap: Zap) => void;
+}) {
+  return (
+    <div className="relative hidden overflow-x-auto xl:block">
+      <table className="workflow-table">
+        <caption className="sr-only">
+          Your workflows, their status, connected apps, and last update
+        </caption>
+        <thead>
+          <tr>
+            <th scope="col">Name</th>
+            <th scope="col">Status</th>
+            <th scope="col">Apps</th>
+            <th scope="col">Trigger</th>
+            <th scope="col">Last updated</th>
+            <th scope="col">
+              <span className="sr-only">Actions</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {zaps.map((zap) => (
+            <tr key={zap.id}>
+              <td>
+                <Link href={`/zap/${zap.id}`} className="workflow-name">
+                  <Icon name="workflow" size={17} className="text-accent-ink" />
+                  <span className="truncate">{zap.name}</span>
+                </Link>
+                {zap.description && (
+                  <p className="mt-1 max-w-64 truncate pl-6 text-xs text-secondary">
+                    {zap.description}
+                  </p>
+                )}
+              </td>
+              <td>
+                <span className={`status-label ${statusStyle(zap.status)}`}>
+                  {zap.status.toLowerCase()}
+                </span>
+              </td>
+              <td>
+                <AppIconStrip
+                  apps={[
+                    ...(zap.trigger ? [zap.trigger.type] : []),
+                    ...zap.actions.map((action) => action.type),
+                  ]}
+                  limit={3}
+                />
+              </td>
+              <td className="text-secondary">
+                {zap.trigger?.type.name || "Not configured"}
+              </td>
+              <td className="whitespace-nowrap text-secondary">
+                {formatDate(zap.updatedAt)}
+              </td>
+              <td>
+                <div className="flex items-center justify-end gap-1">
+                  {zap.trigger?.type.id === "webhook" && (
+                    <button
+                      type="button"
+                      className="table-icon-button"
+                      onClick={() => onCopy(zap)}
+                      aria-label={`Copy webhook URL for ${zap.name}`}
+                      title={copied === zap.id ? "Copied" : "Copy webhook URL"}
+                    >
+                      <Icon
+                        name={copied === zap.id ? "check" : "copy"}
+                        size={16}
+                      />
+                    </button>
+                  )}
+                  {(zap.accessRole === "OWNER" ||
+                    zap.accessRole === "ADMIN") && (
+                    <button
+                      type="button"
+                      className="table-icon-button text-danger"
+                      disabled={deletingId === zap.id}
+                      onClick={() => onDelete(zap)}
+                      aria-label={`Delete ${zap.name}`}
+                    >
+                      <Icon name="trash" size={16} />
+                    </button>
+                  )}
+                  <Link
+                    href={`/zap/${zap.id}`}
+                    className="button button-secondary"
+                  >
+                    Open
+                  </Link>
+                </div>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
@@ -321,16 +385,16 @@ function WorkflowCard({
   const canDelete = zap.accessRole === "OWNER" || zap.accessRole === "ADMIN";
 
   return (
-    <article className="group flex min-h-64 flex-col rounded-2xl border border-[#e3ded8] bg-white p-5 transition hover:-translate-y-0.5 hover:border-[#cfc5da] hover:shadow-[0_12px_30px_rgba(52,40,33,0.07)]">
+    <article className="card group flex min-h-64 flex-col p-5 transition hover:border-border-strong">
       <div className="flex items-start justify-between gap-3">
         <Link href={`/zap/${zap.id}`} className="min-w-0 flex-1">
           <div className="flex items-center gap-3">
             <AppIcon app={zap.trigger?.type} />
             <div className="min-w-0">
-              <h3 className="truncate font-black tracking-[-0.015em] group-hover:text-[#6d28d9]">
+              <h3 className="truncate font-medium tracking-[-0.015em] group-hover:text-accent-ink">
                 {zap.name}
               </h3>
-              <p className="mt-0.5 truncate text-xs text-[#7d756f]">
+              <p className="mt-0.5 truncate text-xs text-subtle">
                 {zap.trigger?.type.name ?? "No trigger"} · {zap.actions.length}{" "}
                 {zap.actions.length === 1 ? "action" : "actions"}
               </p>
@@ -338,62 +402,51 @@ function WorkflowCard({
           </div>
         </Link>
         <span
-          className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-black uppercase tracking-wide ${statusStyle(zap.status)}`}
+          className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-medium uppercase tracking-wide ${statusStyle(zap.status)}`}
         >
           {zap.status}
         </span>
       </div>
 
-      <p className="mt-4 line-clamp-2 min-h-10 text-sm leading-5 text-[#6d6660]">
+      <p className="mt-4 line-clamp-2 min-h-10 text-sm leading-5 text-secondary">
         {zap.description || "No description added yet."}
       </p>
 
       <div className="mt-4 flex min-h-10 items-center">
-        <div className="flex -space-x-2">
-          {zap.actions.slice(0, 4).map((action) => (
-            <span key={action.id} className="rounded-lg ring-2 ring-white">
-              <AppIcon app={action.type} size="sm" />
-            </span>
-          ))}
-          {zap.actions.length > 4 && (
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#f1eeea] text-[10px] font-black text-[#6d6660] ring-2 ring-white">
-              +{zap.actions.length - 4}
-            </span>
-          )}
-          {zap.actions.length === 0 && (
-            <span className="text-xs text-[#8d8580]">
-              No actions configured
-            </span>
-          )}
-        </div>
+        <AppIconStrip
+          apps={[
+            ...(zap.trigger ? [zap.trigger.type] : []),
+            ...zap.actions.map((action) => action.type),
+          ]}
+        />
       </div>
 
-      <div className="mt-4 rounded-xl border border-[#eee9e4] bg-[#faf9f7] p-3">
+      <div className="mt-4 rounded-lg border border-surface-strong bg-surface-muted p-3">
         {isWebhook ? (
           <>
             <div className="flex items-center justify-between gap-3">
-              <span className="text-[10px] font-black uppercase tracking-wide text-[#8d8580]">
+              <span className="text-xs font-medium uppercase tracking-wide text-subtle">
                 Webhook endpoint
               </span>
               <button
                 type="button"
                 onClick={onCopy}
-                className="text-[11px] font-black text-[#6d28d9] hover:underline"
+                className="text-xs font-medium text-accent-ink hover:underline"
               >
                 {copied ? "Copied" : "Copy URL"}
               </button>
             </div>
-            <p className="mt-1 truncate font-mono text-[11px] text-[#5f5853]">
+            <p className="mt-1 truncate font-mono text-xs text-secondary">
               {webhookUrl(zap)}
             </p>
           </>
         ) : (
           <div className="flex items-center justify-between gap-4">
             <div>
-              <span className="text-[10px] font-black uppercase tracking-wide text-[#8d8580]">
+              <span className="text-xs font-medium uppercase tracking-wide text-subtle">
                 Trigger
               </span>
-              <p className="mt-1 text-xs font-bold">
+              <p className="mt-1 text-xs font-medium">
                 {triggerDescription(zap)}
               </p>
             </div>
@@ -403,7 +456,7 @@ function WorkflowCard({
       </div>
 
       <div className="mt-auto flex items-center justify-between gap-3 pt-4">
-        <span className="truncate text-[11px] text-[#8d8580]">
+        <span className="truncate text-xs text-subtle">
           Updated {formatDate(zap.updatedAt)}
         </span>
         <div className="flex items-center gap-1">
@@ -412,15 +465,12 @@ function WorkflowCard({
               type="button"
               onClick={onDelete}
               disabled={deleting}
-              className="rounded-lg px-2.5 py-2 text-xs font-bold text-[#8b4b4b] transition hover:bg-red-50 hover:text-red-700 disabled:opacity-50"
+              className="rounded-lg px-2.5 py-2 text-xs font-medium text-danger transition hover:bg-danger-soft hover:text-danger disabled:opacity-50"
             >
               {deleting ? "Deleting…" : "Delete"}
             </button>
           )}
-          <Link
-            href={`/zap/${zap.id}`}
-            className="rounded-lg bg-[#2d2525] px-3 py-2 text-xs font-bold text-white transition hover:bg-[#503eb6]"
-          >
+          <Link href={`/zap/${zap.id}`} className="button button-primary">
             Open
           </Link>
         </div>
@@ -441,64 +491,27 @@ function StatCard({
   accent?: boolean;
 }) {
   return (
-    <div className="flex items-center gap-3 bg-white px-4 py-4 sm:px-5">
-      <span
-        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${accent ? "bg-[#e4f7eb] text-[#168047]" : "bg-[#f2ecff] text-[#6d28d9]"}`}
-      >
-        <DashboardIcon name={icon} />
-      </span>
-      <div>
-        <div className="text-2xl font-black leading-none">{value}</div>
-        <div className="mt-1.5 text-xs text-[#7d756f]">{label}</div>
-      </div>
-    </div>
-  );
-}
-
-function QuickLink({
-  href,
-  icon,
-  title,
-  copy,
-}: {
-  href: string;
-  icon: "template" | "connection" | "run";
-  title: string;
-  copy: string;
-}) {
-  return (
-    <Link
-      href={href}
-      className="group flex items-center gap-3 rounded-xl p-2.5 transition hover:bg-[#f7f5f2]"
-    >
-      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#f2ecff] text-[#6d28d9]">
-        <DashboardIcon name={icon} />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block text-sm font-bold">{title}</span>
-        <span className="block truncate text-[11px] text-[#7d756f]">
-          {copy}
+    <div className="metric-cell">
+      <div className="metric-label">
+        <span className={accent ? "text-success" : "text-secondary"}>
+          <Icon name={icon} size={16} />
         </span>
-      </span>
-      <span className="text-[#aaa19a] transition group-hover:translate-x-0.5 group-hover:text-[#6d28d9]">
-        →
-      </span>
-    </Link>
+        <span>{label}</span>
+      </div>
+      <div className="metric-value">{value}</div>
+    </div>
   );
 }
 
 function WorkflowSkeleton() {
   return (
-    <div className="grid gap-4 bg-[#faf9f7] p-4 sm:p-5 lg:grid-cols-2">
+    <div className="grid gap-4 bg-surface-muted p-4 sm:p-5 lg:grid-cols-2">
       {[1, 2, 3, 4].map((item) => (
-        <div
-          key={item}
-          className="h-64 animate-pulse rounded-2xl border border-[#e3ded8] bg-white p-5"
-        >
-          <div className="h-10 w-3/5 rounded-lg bg-[#f1eeea]" />
-          <div className="mt-5 h-4 w-full rounded bg-[#f1eeea]" />
-          <div className="mt-2 h-4 w-2/3 rounded bg-[#f1eeea]" />
-          <div className="mt-8 h-16 rounded-xl bg-[#f1eeea]" />
+        <div key={item} className="card h-64 animate-pulse p-5">
+          <div className="h-10 w-3/5 rounded-lg bg-surface-strong" />
+          <div className="mt-5 h-4 w-full rounded bg-surface-strong" />
+          <div className="mt-2 h-4 w-2/3 rounded bg-surface-strong" />
+          <div className="mt-8 h-16 rounded-lg bg-surface-strong" />
         </div>
       ))}
     </div>
@@ -508,25 +521,19 @@ function WorkflowSkeleton() {
 function EmptyState() {
   return (
     <div className="px-6 py-16 text-center sm:py-20">
-      <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-[#f2ecff] text-[#6d28d9]">
+      <div className="mx-auto flex h-12 w-12 items-center justify-center border border-border text-secondary">
         <DashboardIcon name="spark" />
       </div>
-      <h3 className="mt-5 text-xl font-black">Create your first workflow</h3>
-      <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-[#6d6660]">
+      <h3 className="mt-5 text-xl font-medium">Create your first workflow</h3>
+      <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-secondary">
         Start with a webhook, schedule, or polling trigger and connect the apps
         you need.
       </p>
       <div className="mt-6 flex flex-col justify-center gap-2 sm:flex-row">
-        <Link
-          href="/zap/create"
-          className="rounded-xl bg-[#503eb6] px-5 py-3 text-sm font-bold text-white hover:bg-[#42319f]"
-        >
+        <Link href="/zap/create" className="button button-primary text-sm">
           Build from scratch
         </Link>
-        <Link
-          href="/templates"
-          className="rounded-xl border border-[#d8d1ca] px-5 py-3 text-sm font-bold hover:bg-[#f7f5f2]"
-        >
+        <Link href="/templates" className="button button-secondary">
           Browse templates
         </Link>
       </div>
@@ -547,7 +554,7 @@ function DeleteDialog({
 }) {
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#2d2525]/40 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
       aria-labelledby="delete-workflow-title"
@@ -555,16 +562,16 @@ function DeleteDialog({
         if (event.target === event.currentTarget && !deleting) onCancel();
       }}
     >
-      <div className="w-full max-w-md rounded-2xl border border-[#e3ded8] bg-white p-6 shadow-2xl">
-        <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-red-50 text-red-600">
+      <div className="card w-full max-w-md p-6 shadow-2xl">
+        <div className="flex h-11 w-11 items-center justify-center rounded-lg bg-danger-soft text-danger">
           <DashboardIcon name="trash" />
         </div>
-        <h2 id="delete-workflow-title" className="mt-5 text-xl font-black">
+        <h2 id="delete-workflow-title" className="mt-5 text-xl font-medium">
           Delete workflow?
         </h2>
-        <p className="mt-2 text-sm leading-6 text-[#6d6660]">
+        <p className="mt-2 text-sm leading-6 text-secondary">
           This permanently deletes{" "}
-          <strong className="text-[#2d2525]">{zap.name}</strong> and its run
+          <strong className="text-foreground">{zap.name}</strong> and its run
           history. This cannot be undone.
         </p>
         <div className="mt-6 flex justify-end gap-3">
@@ -572,7 +579,7 @@ function DeleteDialog({
             type="button"
             onClick={onCancel}
             disabled={deleting}
-            className="rounded-lg border border-[#d8d1ca] px-4 py-2.5 text-sm font-bold hover:bg-[#f7f5f2] disabled:opacity-50"
+            className="rounded-lg border border-border-strong px-4 py-2.5 text-sm font-medium hover:bg-background disabled:opacity-50"
           >
             Cancel
           </button>
@@ -580,7 +587,7 @@ function DeleteDialog({
             type="button"
             onClick={onConfirm}
             disabled={deleting}
-            className="rounded-lg bg-red-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-red-700 disabled:opacity-50"
+            className="button button-danger text-sm disabled:opacity-50"
           >
             {deleting ? "Deleting…" : "Delete workflow"}
           </button>
@@ -590,89 +597,8 @@ function DeleteDialog({
   );
 }
 
-function DashboardIcon({
-  name,
-}: {
-  name:
-    | "workflow"
-    | "published"
-    | "draft"
-    | "action"
-    | "template"
-    | "connection"
-    | "run"
-    | "spark"
-    | "trash";
-}) {
-  const common = {
-    className: "h-5 w-5",
-    fill: "none",
-    stroke: "currentColor",
-    strokeLinecap: "round" as const,
-    strokeLinejoin: "round" as const,
-    strokeWidth: 1.9,
-    viewBox: "0 0 24 24",
-    "aria-hidden": true,
-  };
-
-  if (name === "published")
-    return (
-      <svg {...common}>
-        <circle cx="12" cy="12" r="8.5" />
-        <path d="m8.5 12 2.3 2.3 4.8-5" />
-      </svg>
-    );
-  if (name === "draft")
-    return (
-      <svg {...common}>
-        <path d="M5 19h4l10-10-4-4L5 15v4Z" />
-        <path d="m13.5 6.5 4 4" />
-      </svg>
-    );
-  if (name === "action")
-    return (
-      <svg {...common}>
-        <rect x="4" y="4" width="6" height="6" rx="1.5" />
-        <rect x="14" y="14" width="6" height="6" rx="1.5" />
-        <path d="M10 7h3a4 4 0 0 1 4 4v3" />
-      </svg>
-    );
-  if (name === "template")
-    return (
-      <svg {...common}>
-        <path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5" />
-      </svg>
-    );
-  if (name === "connection")
-    return (
-      <svg {...common}>
-        <path d="m9 15-2 2a3 3 0 0 1-4-4l3-3a3 3 0 0 1 4 0M15 9l2-2a3 3 0 0 1 4 4l-3 3a3 3 0 0 1-4 0M9 15l6-6" />
-      </svg>
-    );
-  if (name === "run")
-    return (
-      <svg {...common}>
-        <circle cx="12" cy="12" r="8.5" />
-        <path d="M12 7v5l3.5 2" />
-      </svg>
-    );
-  if (name === "spark")
-    return (
-      <svg {...common}>
-        <path d="m12 3 1.3 4.2L17.5 9l-4.2 1.8L12 15l-1.3-4.2L6.5 9l4.2-1.8L12 3ZM18.5 15l.7 2.3 2.3.7-2.3.7-.7 2.3-.7-2.3-2.3-.7 2.3-.7.7-2.3Z" />
-      </svg>
-    );
-  if (name === "trash")
-    return (
-      <svg {...common}>
-        <path d="M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13M10 11v5M14 11v5" />
-      </svg>
-    );
-  return (
-    <svg {...common}>
-      <path d="m13.2 2.8-8 10.1h6.3l-.7 8.3 8-10.1h-6.3l.7-8.3Z" />
-    </svg>
-  );
+function DashboardIcon({ name }: { name: IconName }) {
+  return <Icon name={name} size={18} />;
 }
 
 function webhookUrl(zap: Zap) {
@@ -709,8 +635,8 @@ function formatDate(value: string) {
 }
 
 function statusStyle(status: Zap["status"]) {
-  if (status === "PUBLISHED") return "bg-[#dff7e8] text-[#126b38]";
-  if (status === "PAUSED") return "bg-amber-100 text-amber-800";
-  if (status === "ARCHIVED") return "bg-slate-200 text-slate-700";
-  return "bg-[#eee9ff] text-[#503eb6]";
+  if (status === "PUBLISHED") return "bg-success-soft text-success";
+  if (status === "PAUSED") return "bg-warning-soft text-warning";
+  if (status === "ARCHIVED") return "bg-surface-strong text-secondary";
+  return "bg-accent-soft text-accent-ink";
 }

@@ -28,10 +28,10 @@ export default function ResetPassword() {
   return (
     <AuthLayout mode="login">
       <div>
-        <p className="text-sm font-bold uppercase tracking-[0.14em] text-[#ff4f00]">
+        <p className="text-sm font-medium uppercase tracking-[0.14em] text-accent-ink">
           Account recovery
         </p>
-        <h2 className="mt-2 text-4xl font-black">Choose a new password</h2>
+        <h2 className="mt-2 text-4xl font-medium">Choose a new password</h2>
         <form onSubmit={submit} className="mt-8 space-y-5">
           <FormField
             label="New password"
@@ -42,13 +42,13 @@ export default function ResetPassword() {
             hint="Use 10 or more characters."
           />
           {error && (
-            <div className="rounded-lg bg-red-50 p-3 text-sm text-red-700">
+            <div className="rounded-lg bg-danger-soft p-3 text-sm text-danger">
               {error}
             </div>
           )}
           <button
             disabled={loading}
-            className="w-full rounded-xl bg-[#503eb6] px-5 py-3.5 font-bold text-white disabled:opacity-60"
+            className="button button-primary button-large w-full disabled:opacity-60"
           >
             {loading ? "Resetting…" : "Reset password"}
           </button>

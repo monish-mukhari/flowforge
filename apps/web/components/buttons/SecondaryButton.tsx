@@ -1,6 +1,8 @@
-import { ReactNode } from "react";
+"use client";
 
-export const SecondaryButton = ({
+import type { ReactNode } from "react";
+
+export function SecondaryButton({
   children,
   onClick,
   size = "small",
@@ -8,13 +10,14 @@ export const SecondaryButton = ({
   children: ReactNode;
   onClick: () => void;
   size?: "big" | "small";
-}) => {
+}) {
   return (
-    <div
+    <button
+      type="button"
       onClick={onClick}
-      className={`${size === "small" ? "text-sm" : "text-xl"} ${size === "small" ? "px-8 py-2" : "px-16 py-3"} border-black border text-black cursor-pointer rounded-full hover:shadow-md`}
+      className={`button button-secondary ${size === "big" ? "button-large" : ""}`}
     >
       {children}
-    </div>
+    </button>
   );
-};
+}

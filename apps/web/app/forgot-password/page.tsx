@@ -26,11 +26,11 @@ export default function ForgotPassword() {
   return (
     <AuthLayout mode="login">
       <div>
-        <p className="text-sm font-bold uppercase tracking-[0.14em] text-[#ff4f00]">
+        <p className="text-sm font-medium uppercase tracking-[0.14em] text-accent-ink">
           Account recovery
         </p>
-        <h2 className="mt-2 text-4xl font-black">Reset your password</h2>
-        <p className="mt-3 text-[#6d6660]">
+        <h2 className="mt-2 text-4xl font-medium">Reset your password</h2>
+        <p className="mt-3 text-secondary">
           We will send a one-hour reset link if the account exists.
         </p>
         <form onSubmit={submit} className="mt-8 space-y-5">
@@ -42,13 +42,13 @@ export default function ForgotPassword() {
             placeholder="you@company.com"
           />
           {message && (
-            <div className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
+            <div className="rounded-lg bg-warning-soft p-3 text-sm text-warning">
               {message}
             </div>
           )}
           <button
             disabled={loading}
-            className="w-full rounded-xl bg-[#503eb6] px-5 py-3.5 font-bold text-white disabled:opacity-60"
+            className="button button-primary button-large w-full disabled:opacity-60"
           >
             {loading ? "Sending…" : "Send reset link"}
           </button>
