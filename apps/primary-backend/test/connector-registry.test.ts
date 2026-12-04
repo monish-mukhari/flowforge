@@ -8,7 +8,14 @@ describe("versioned connector registry", () => {
   it("publishes unique v1 contracts for the supported actions", () => {
     expect(
       connectorRegistry.map(({ key, version }) => `${key}@${version}`),
-    ).toEqual(["email@1", "solana@1", "http@1", "slack@1", "google-sheets@1"]);
+    ).toEqual([
+      "ai@1",
+      "email@1",
+      "solana@1",
+      "http@1",
+      "slack@1",
+      "google-sheets@1",
+    ]);
   });
 
   it("validates connection-bound Slack and Sheets configuration", () => {

@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { Prisma } from "@prisma/client";
 import { HttpError } from "./errors";
 import { connectorContract } from "./connectors/registry";
+import { aiActionSchema } from "@repo/ai/contract";
 
 export type WorkflowActionInput = {
   availableActionId: string;
@@ -9,6 +10,25 @@ export type WorkflowActionInput = {
 };
 
 export function validateConnectorConfiguration(actions: WorkflowActionInput[]) {
+  if (actions.filter((action) => action.availableActionId === "ai").length > 5)
+    throw new HttpError(
+      400,
+      "AI_RUN_BUDGET_EXCEEDED",
+      "A workflow can contain at most 5 AI steps",
+    );
+  if (
+    actions.some(
+      (action) =>
+        action.availableActionId === "loop" &&
+        (action.actionMetadata?.action as { actionType?: string } | undefined)
+          ?.actionType === "ai",
+    )
+  )
+    throw new HttpError(
+      400,
+      "AI_LOOP_UNSUPPORTED",
+      "Add AI as a separate workflow step",
+    );
   const issues = actions.flatMap((action, index) => {
     const schema = connectorContract(action.availableActionId)?.schema;
     if (!schema) return [];
@@ -58,7 +78,10 @@ export function createDefinitionSnapshot(workflow: DefinitionSource) {
     actions: workflow.actions.map((action) => ({
       availableActionId: action.actionId,
       connectorVersion: connectorContract(action.actionId)?.version ?? 1,
-      actionMetadata: action.metadata,
+      actionMetadata:
+        action.actionId === "ai"
+          ? aiActionSchema.parse(action.metadata)
+          : action.metadata,
       sortingOrder: action.sortingOrder,
     })),
   } satisfies Prisma.InputJsonObject;

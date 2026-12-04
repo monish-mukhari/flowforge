@@ -66,6 +66,33 @@ model User {
   auditEvents             AuditEvent[]
   approvalsRequested      PublishApproval[]        @relation("ApprovalRequester")
   approvalsReviewed       PublishApproval[]        @relation("ApprovalReviewer")
+  jonaAccount             JonaCreditAccount?
+  jonaUsage               JonaCreditUsage[]
+}
+
+model JonaCreditAccount {
+  userId    Int      @id @map("user_id")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  balance   Int      @default(100)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+}
+
+model JonaCreditUsage {
+  id         String   @id @default(uuid())
+  userId     Int      @map("user_id")
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  stepId     String   @unique @map("step_id")
+  runId      String   @map("run_id")
+  workflowId String   @map("workflow_id")
+  tier       String
+  model      String
+  credits    Int
+  status     String   @default("RESERVED")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  @@index([userId, createdAt])
 }
 
 model SolanaWallet {
@@ -355,6 +382,8 @@ model OAuthState {
 }
 
 model ZapRun {
+  isTest             Boolean          @default(false) @map("is_test")
+  testContext        Json?            @map("test_context")
   id                 String           @id @default(uuid())
   zapId              String           @map("zap_id")
   zap                Zap              @relation(fields: [zapId], references: [id], onDelete: Cascade)

@@ -39,6 +39,117 @@ Browser API calls use the web app's own origin and are proxied at runtime to kee
 
 ## Connector platform
 
+### Multi-section step configuration
+
+Choose an app or trigger first in a standalone picker with no section tabs.
+After selection, the builder opens **Setup → Configure → Test**. Setup reviews
+the selected app/event and account; Configure contains fields and mappings. Later tabs and Continue
+buttons stay locked until preceding sections are complete. Webhooks use
+**Setup → Test**, because there are no additional configuration fields.
+
+| Step   | Setup                            | Configure                        | Live test           |
+| ------ | -------------------------------- | -------------------------------- | ------------------- |
+| Email  | Default SMTP or saved account    | Recipient, subject, message      | Send email          |
+| HTTP   | Optional reusable authentication | Method, HTTPS URL, headers, body | Send request        |
+| Slack  | Saved account                    | Channel ID, message              | Post message        |
+| Sheets | Saved account                    | Spreadsheet, range, JSON row     | Append row          |
+| Solana | Devnet wallet                    | Destination, amount              | Transfer devnet SOL |
+| Jona   | Tier/model or BYOK connection    | Instructions, input              | Generate text       |
+
+Schedule/polling triggers configure their interval and polling URL. Trigger
+testing selects representative JSON or a captured webhook record. Manual samples
+prepare mappings and do not claim to verify webhook/polling delivery.
+
+Changing app/account, fields, trigger samples, or earlier action settings
+invalidates affected reviews and test outputs. Inspecting unchanged settings
+preserves reviews. Each action must pass a live test or be explicitly marked
+**Skip test** before editor publishing. Skips are visibly distinct from success.
+Drafts do not require testing; section review state belongs to the editing session.
+
+Live tests require side-effect confirmation and execute only the selected action
+through the durable outbox/Kafka worker. Earlier actions are not rerun; their
+current successful test outputs can be mapped into later tests. Input/output
+are inspectable. Test runs use saved snapshots, are excluded from production
+metrics/history, and cannot be replayed as normal runs. Tests have one attempt;
+explicit retesting may repeat external changes after uncertain failures.
+
+Editor Jona tests do not deduct FlowForge credits, following the pattern in
+[Zapier's testing guide](https://help.zapier.com/hc/en-us/articles/18811411817741-Test-Classic-Zap-steps).
+Provider quota/charges still apply. A transaction-locked rolling limit allows
+30 editor tests per workflow owner per 24 hours. A new workflow saves its
+configured prefix as a draft before testing; testing never publishes it.
+
+### Jona — AI by FlowForge
+
+Add **Jona** to a workflow, describe the task, and map selected trigger or step
+fields into its input. The default is **Standard / Auto**: FlowForge supplies
+the AI connection, so users do not need an API key. Use `{last.text}` in the next
+Email/Slack step, or `{steps.0.text}` to reference a particular Jona step.
+
+| Tier               | Credits per successful step | Auto model                                |
+| ------------------ | --------------------------- | ----------------------------------------- |
+| Standard           | 1                           | Gemini 3.1 Flash-Lite                     |
+| Prime              | 3                           | Gemini 3.8 Flash                          |
+| Pro                | 5                           | Gemini 3.1 Pro (preview)                  |
+| Bring your own key | 1                           | Standard model for the connected provider |
+
+Each account receives **100 starter credits once**. Credits belong to the
+workflow owner, including workflows shared with an organization. PostgreSQL
+reserves credits before execution with an account row lock and a unique
+reservation per step. Retries reuse that reservation. Success settles the
+charge in the same transaction as step completion. Final failures, including
+exhausted worker leases, refund the reservation once. Replay creates a new run
+and can incur new charges. The **Jona AI** page shows balance and recent usage.
+There is no credit-purchase or subscription checkout in this release.
+
+BYOK is optional. In the Jona configuration, select **Bring your own key** and
+connect Google Gemini or OpenAI. Credentials use the existing AES-256-GCM
+connection encryption; definitions store only the connection ID. Keys are never
+returned by the API. Provider permissions are checked on workflow validation and
+execution. Users pay their provider separately in BYOK mode, plus 1 FlowForge
+credit for a successful step. Failed generations may still incur provider costs.
+
+For managed usage, set `GEMINI_API_KEY` on the worker/root Compose `.env`.
+`JONA_MANAGED_PROVIDERS=gemini` is the default. To enable managed OpenAI models,
+fund the OpenAI API account, set `OPENAI_API_KEY`, and set
+`JONA_MANAGED_PROVIDERS=gemini,openai` on both backend and worker. The catalog
+only offers enabled managed providers. No automatic cross-provider fallback is
+performed. OpenAI model options are GPT-4.1 mini, GPT-4.1, and GPT-5.4 for the
+three tiers. BYOK can use either supported provider independently of the managed
+provider setting.
+
+`JONA_MANAGED_TIERS` controls which managed tiers have funded provider capacity.
+The example configuration enables `standard,prime`, so managed Pro is shown
+locked until provider capacity is configured. After enabling
+provider billing/quota, include `pro` on both backend and worker. BYOK remains
+available with the user's own funded provider account. Tier/model availability
+does not guarantee provider uptime; temporary capacity errors use worker retries.
+
+Published snapshots save the resolved provider, tier, model ID, token limit,
+and optional connection ID. Explicit legacy provider/model configurations still
+resolve to their correct tier. Stable provider model IDs may evolve; execution
+outputs record the returned model version too. Input is capped at 12,000
+characters, instructions at 4,000, and output defaults to 512 tokens (maximum
+1,024). Five AI attempts are allowed per run. Jona inside loops is unsupported.
+Gemini internal thought text is excluded. Incomplete and refused outputs do not
+pass to downstream steps. Timeouts cancel requests locally but cannot guarantee
+provider processing or billing stopped. Crashes may cause another billed provider
+call, while FlowForge credits remain once per successful step.
+
+Run `npm run migrate:deploy --workspace=@repo/db` and
+`npm run seed --workspace=@repo/db`, then rebuild/restart the app. Docker Compose
+runs migrations and seeds automatically. Never put provider keys in a
+`NEXT_PUBLIC_` variable or workflow metadata.
+
+`npm test` runs offline provider, schema, permission, and billing-contract checks.
+For the real PostgreSQL concurrency/refund tests, use an isolated local database
+with migrations applied and run `JONA_DB_TESTS=true` plus the Vitest test file
+`packages/db/src/jona-credits.integration.test.ts`. The test creates temporary
+users and deletes them afterward. `npm run ai:eval` makes five live Gemini calls
+by default (`AI_EVAL_PROVIDER=openai` switches providers). Calls use quota and
+may incur charges. This small evaluation covers classification, missing data,
+and one embedded instruction case; it does not establish general model safety.
+
 Open **Connections** in the dashboard to create reusable encrypted SMTP and HTTP connections or start Slack and Google OAuth. Connection secrets are AES-256-GCM encrypted at rest and are never included in API responses. Configure `CONNECTION_ENCRYPTION_KEY` with at least 32 random characters outside local development. Slack OAuth uses the v2 authorization flow; Google Sheets uses offline OAuth with PKCE. Configure shared provider client IDs and secrets in `.env` for one-click connections, or let a user supply credentials for their own OAuth app from the Connections page. Register callback URLs under `/api/v1/connections/oauth/{provider}/callback`.
 
 The workflow builder exposes versioned Email, Solana, HTTP Request, Slack, and Google Sheets contracts. HTTP actions only permit HTTPS public endpoints, Email can use a reusable SMTP connection, Slack posts through `chat.postMessage`, and Google Sheets appends a row through the Sheets Values API.

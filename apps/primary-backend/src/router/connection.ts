@@ -28,6 +28,16 @@ const router = Router();
 const idSchema = z.object({ connectionId: z.string().uuid() });
 const createSchema = z.discriminatedUnion("connectorKey", [
   z.object({
+    connectorKey: z.literal("ai"),
+    name: z.string().trim().min(1).max(120),
+    credentials: z
+      .object({
+        provider: z.enum(["gemini", "openai"]),
+        apiKey: z.string().trim().min(10).max(4000),
+      })
+      .strict(),
+  }),
+  z.object({
     connectorKey: z.literal("email"),
     name: z.string().trim().min(1).max(120),
     credentials: z.object({
@@ -203,6 +213,23 @@ async function testConnection(connection: {
     return;
   }
   if (connection.connectorKey === "http") return;
+  if (connection.connectorKey === "ai") {
+    const url =
+      credentials.provider === "gemini"
+        ? "https://generativelanguage.googleapis.com/v1beta/models"
+        : "https://api.openai.com/v1/models";
+    const headers: Record<string, string> =
+      credentials.provider === "gemini"
+        ? { "x-goog-api-key": String(credentials.apiKey) }
+        : { authorization: `Bearer ${String(credentials.apiKey)}` };
+    const response = await fetch(url, {
+      headers,
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!response.ok)
+      throw new Error(`Jona key check failed (HTTP ${response.status})`);
+    return;
+  }
   const connectorKey = connection.connectorKey as "slack" | "google-sheets";
   const accessToken = await getConnectionAccessToken({
     connectionId: connection.id,
@@ -342,6 +369,12 @@ router.post(
         connectorKey: input.connectorKey,
         name: input.name,
         encryptedCredentials: encryptConnectionCredentials(input.credentials),
+        ...(input.connectorKey === "ai"
+          ? {
+              externalAccountName: input.credentials.provider,
+              externalAccountId: input.credentials.provider,
+            }
+          : {}),
       },
     });
     res.status(201).json({ connection: publicConnection(connection) });

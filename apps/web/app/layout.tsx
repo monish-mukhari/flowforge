@@ -15,7 +15,7 @@ const geistMono = localFont({
 export const metadata: Metadata = {
   title: "FlowForge",
   description:
-    "Build reliable webhook automations with email and Solana actions.",
+    "Build reliable workflows with Jona, AI by FlowForge. Automate your apps, summarise data, and bring ideas to life.",
   icons: {
     icon: "/icon.svg",
     shortcut: "/icon.svg",

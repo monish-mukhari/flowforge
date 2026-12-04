@@ -81,6 +81,8 @@ services:
     command: ["npm", "run", "start", "--workspace=primary-backend"]
     environment:
       <<: *database-env
+      JONA_MANAGED_PROVIDERS: ${JONA_MANAGED_PROVIDERS:-gemini}
+      JONA_MANAGED_TIERS: ${JONA_MANAGED_TIERS:-standard,prime,pro}
       PORT: 3002
       APP_ENV: ${APP_ENV:-development}
       JWT_PASSWORD: ${JWT_PASSWORD:-local-development-secret-change-me}
@@ -176,6 +178,10 @@ services:
     command: ["npm", "run", "start", "--workspace=worker"]
     environment:
       <<: *database-env
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      JONA_MANAGED_PROVIDERS: ${JONA_MANAGED_PROVIDERS:-gemini}
+      JONA_MANAGED_TIERS: ${JONA_MANAGED_TIERS:-standard,prime,pro}
       KAFKA_BROKERS: kafka:9092
       APP_ENV: ${APP_ENV:-development}
       SMTP_ENDPOINT: ${SMTP_ENDPOINT:-mailpit}

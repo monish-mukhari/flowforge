@@ -1,4 +1,5 @@
 import prisma from "@repo/db/client";
+import { settleJonaCredits } from "@repo/db/jona-credits";
 import type { Prisma } from "@prisma/client";
 import { createServer } from "node:http";
 import { Kafka } from "kafkajs";
@@ -72,6 +73,7 @@ async function recoverExpiredLeases() {
       sortingOrder: true,
       attemptCount: true,
       maxAttempts: true,
+      actionType: true,
     },
     take: 100,
   });
@@ -90,6 +92,8 @@ async function recoverExpiredLeases() {
         },
       });
       if (!recovered.count) return;
+      if (!retry && step.actionType === "ai")
+        await settleJonaCredits(tx, step.id, false);
       await tx.zapRunAttempt.updateMany({
         where: {
           zapRunStepId: step.id,
@@ -145,7 +149,15 @@ async function publishAvailable(
     })),
   });
   await prisma.zapRunOutbox.deleteMany({
-    where: { id: { in: pendingRows.map((row) => row.id) } },
+    // A worker may already have updated this row to the next stage or retry.
+    // Delete only the exact instruction that this batch published.
+    where: {
+      OR: pendingRows.map((row) => ({
+        id: row.id,
+        stage: row.stage,
+        availableAt: row.availableAt,
+      })),
+    },
   });
   logger.info({ count: pendingRows.length }, "outbox batch published");
 }
@@ -160,16 +172,42 @@ async function logQueueHealth() {
   logger.info({ ready, retryScheduled, leased, deadLetter }, "queue health");
 }
 
-async function enqueueTriggeredRun(zap: any, version: any, metadata: Record<string, unknown>, key: string) {
-  const snapshot = version?.definition as { actions?: Array<{ availableActionId: string; connectorVersion?: number; actionMetadata?: unknown; sortingOrder: number }> } | undefined;
+async function enqueueTriggeredRun(
+  zap: any,
+  version: any,
+  metadata: Record<string, unknown>,
+  key: string,
+) {
+  const snapshot = version?.definition as
+    | {
+        actions?: Array<{
+          availableActionId: string;
+          connectorVersion?: number;
+          actionMetadata?: unknown;
+          sortingOrder: number;
+        }>;
+      }
+    | undefined;
   if (!snapshot?.actions) return;
   try {
     await prisma.zapRun.create({
       data: {
-        id: randomUUID(), zapId: zap.id, workflowVersionId: version.id,
-        definitionSnapshot: version.definition as Prisma.InputJsonValue, metadata: metadata as Prisma.InputJsonValue, idempotencyKey: key,
+        id: randomUUID(),
+        zapId: zap.id,
+        workflowVersionId: version.id,
+        definitionSnapshot: version.definition as Prisma.InputJsonValue,
+        metadata: metadata as Prisma.InputJsonValue,
+        idempotencyKey: key,
         status: "QUEUED",
-        steps: { create: snapshot.actions.map((action) => ({ sortingOrder: action.sortingOrder, actionType: action.availableActionId, connectorVersion: action.connectorVersion ?? 1, input: (action.actionMetadata ?? {}) as any, idempotencyKey: `${key}:${action.sortingOrder}` })) },
+        steps: {
+          create: snapshot.actions.map((action) => ({
+            sortingOrder: action.sortingOrder,
+            actionType: action.availableActionId,
+            connectorVersion: action.connectorVersion ?? 1,
+            input: (action.actionMetadata ?? {}) as any,
+            idempotencyKey: `${key}:${action.sortingOrder}`,
+          })),
+        },
         zapRunOutbox: { create: { stage: 0 } },
       },
     });
@@ -186,14 +224,25 @@ async function scheduleRuns() {
   const now = Date.now();
   for (const zap of zaps) {
     const trigger = zap.trigger;
-    if (!trigger || !["schedule", "polling"].includes(trigger.triggerId)) continue;
+    if (!trigger || !["schedule", "polling"].includes(trigger.triggerId))
+      continue;
     const metadata = (trigger.metadata ?? {}) as Record<string, unknown>;
-    const intervalSeconds = Math.max(10, Number(metadata.intervalSeconds ?? 60));
+    const intervalSeconds = Math.max(
+      10,
+      Number(metadata.intervalSeconds ?? 60),
+    );
     const slot = Math.floor(now / (intervalSeconds * 1000));
-    const version = zap.versions.find((item) => item.version === zap.publishedVersion);
+    const version = zap.versions.find(
+      (item) => item.version === zap.publishedVersion,
+    );
     if (!version) continue;
     if (trigger.triggerId === "schedule") {
-      await enqueueTriggeredRun(zap, version, { trigger: { type: "schedule", firedAt: new Date().toISOString() } }, `schedule:${zap.id}:${slot}`);
+      await enqueueTriggeredRun(
+        zap,
+        version,
+        { trigger: { type: "schedule", firedAt: new Date().toISOString() } },
+        `schedule:${zap.id}:${slot}`,
+      );
       continue;
     }
     const url = String(metadata.url ?? "");
@@ -201,12 +250,37 @@ async function scheduleRuns() {
     try {
       const parsed = new URL(url);
       if (parsed.protocol !== "https:") continue;
-      const response = await fetch(parsed, { method: String(metadata.method ?? "GET"), headers: { accept: "application/json", ...(metadata.headers && typeof metadata.headers === "object" ? metadata.headers as Record<string, string> : {}) } });
+      const response = await fetch(parsed, {
+        method: String(metadata.method ?? "GET"),
+        headers: {
+          accept: "application/json",
+          ...(metadata.headers && typeof metadata.headers === "object"
+            ? (metadata.headers as Record<string, string>)
+            : {}),
+        },
+      });
       const body = (await response.text()).slice(0, 64_000);
       const hash = createHash("sha256").update(body).digest("hex");
       if (hash === metadata.lastPollHash) continue;
-      await enqueueTriggeredRun(zap, version, { trigger: { type: "polling", url, status: response.status }, poll: { body } }, `polling:${zap.id}:${hash}`);
-      await prisma.trigger.update({ where: { id: trigger.id }, data: { metadata: { ...metadata, lastPollHash: hash, lastPolledAt: new Date().toISOString() } as Prisma.InputJsonValue } });
+      await enqueueTriggeredRun(
+        zap,
+        version,
+        {
+          trigger: { type: "polling", url, status: response.status },
+          poll: { body },
+        },
+        `polling:${zap.id}:${hash}`,
+      );
+      await prisma.trigger.update({
+        where: { id: trigger.id },
+        data: {
+          metadata: {
+            ...metadata,
+            lastPollHash: hash,
+            lastPolledAt: new Date().toISOString(),
+          } as Prisma.InputJsonValue,
+        },
+      });
     } catch (error) {
       logger.warn({ zapId: zap.id, err: error }, "polling trigger failed");
     }

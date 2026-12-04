@@ -2,8 +2,18 @@
 
 import { Suspense, useEffect, useMemo, useState, type DragEvent } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Icon } from "../../../components/Icon";
+import { validateAction } from "../../../lib/builder-validation";
+import { StepWizard } from "../../../components/StepWizard";
+import { ActionStepTest } from "../../../components/ActionStepTest";
+import {
+  actionEvents,
+  actionSetupErrors,
+  invalidateActionReviews,
+  signature,
+  type WizardRecord,
+} from "../../../lib/step-wizard";
 import { Select } from "../../../components/Select";
+import { JonaConfiguration } from "../../../components/JonaConfiguration";
 import { Brand } from "../../../components/Brand";
 import { AppIcon } from "../../../components/AppIcon";
 import { api, getErrorMessage } from "../../../lib/api";
@@ -19,6 +29,12 @@ type DraftAction = {
 type Selection = { kind: "trigger" } | { kind: "action"; index: number };
 
 function CreateZapContent() {
+  const [wizardRecords, setWizardRecords] = useState<
+    Record<string, WizardRecord>
+  >({});
+  const [sampleText, setSampleText] = useState("{}");
+  const [sampleError, setSampleError] = useState("");
+  const [testDraftId, setTestDraftId] = useState<string>();
   const [name, setName] = useState("Untitled workflow");
   const [triggers, setTriggers] = useState<AppOption[]>([]);
   const [availableActions, setAvailableActions] = useState<AppOption[]>([]);
@@ -216,6 +232,14 @@ function CreateZapContent() {
   ]);
 
   function updateAction(index: number, next: Partial<DraftAction>) {
+    if ("app" in next) {
+      const key = actions[index]?.key;
+      if (key !== undefined)
+        setWizardRecords((previous) => ({
+          ...previous,
+          [`action:${key}`]: {},
+        }));
+    }
     setDirty(true);
     setActions((current) =>
       current.map((action, actionIndex) =>
@@ -272,13 +296,33 @@ function CreateZapContent() {
       return;
     }
     setError("");
+    if (mode === "publish") {
+      const unreviewed = actions.findIndex(
+        (action, index) =>
+          wizardRecords[`action:${action.key}`]?.reviewed !==
+            configureSignature(action, index) ||
+          !wizardRecords[`action:${action.key}`]?.outcome,
+      );
+      if (!triggerComplete || unreviewed >= 0) {
+        setError(
+          "Complete the trigger sample and each action's Setup, Configure, and Test review before publishing. You can explicitly skip an action test.",
+        );
+        setSelection(
+          !triggerComplete
+            ? { kind: "trigger" }
+            : { kind: "action", index: unreviewed },
+        );
+        return;
+      }
+    }
     setSavingMode(mode);
     try {
       const payload = buildPayload(name, trigger, triggerMetadata, actions);
-      const response = editId
-        ? await api.patch(`/api/v1/zap/${editId}`, payload)
+      const savedId = editId || testDraftId;
+      const response = savedId
+        ? await api.patch(`/api/v1/zap/${savedId}`, payload)
         : await api.post("/api/v1/zap", payload);
-      const workflowId = editId ?? response.data.zapId;
+      const workflowId = savedId ?? response.data.zapId;
       if (mode === "publish")
         await api.post(`/api/v1/zap/${workflowId}/publish`);
       setDirty(false);
@@ -293,6 +337,122 @@ function CreateZapContent() {
 
   const selectedAction =
     selection?.kind === "action" ? actions[selection.index] : undefined;
+
+  function chooseTrigger(app: AppOption) {
+    setTrigger(app);
+    setTriggerMetadata(
+      app.id === "schedule"
+        ? { intervalSeconds: "60" }
+        : app.id === "polling"
+          ? { intervalSeconds: "60", method: "GET" }
+          : {},
+    );
+    setWizardRecords((previous) => ({ ...previous, trigger: {} }));
+    setDirty(true);
+  }
+
+  const triggerSetupSignature = signature(trigger?.id ?? null);
+  const triggerConfigureSignature = signature([
+    trigger?.id,
+    triggerMetadata,
+    sampleText,
+  ]);
+  const triggerConfigurationErrors = !trigger
+    ? ["Choose a trigger."]
+    : trigger.id === "webhook"
+      ? []
+      : [
+          ...(!Number.isInteger(Number(triggerMetadata.intervalSeconds)) ||
+          Number(triggerMetadata.intervalSeconds) < 10
+            ? ["Enter an interval of at least 10 whole seconds."]
+            : []),
+          ...(trigger.id === "polling" &&
+          !triggerMetadata.url?.startsWith("https://")
+            ? ["Enter a public HTTPS polling URL."]
+            : []),
+        ];
+  const triggerComplete =
+    wizardRecords.trigger?.reviewed === triggerConfigureSignature &&
+    wizardRecords.trigger?.outcome === "passed";
+  function setupSignature(action: DraftAction) {
+    return signature([
+      action.app?.id,
+      action.metadata.connectionId,
+      action.app?.id === "ai"
+        ? [
+            action.metadata.tier,
+            action.metadata.provider,
+            action.metadata.model,
+          ]
+        : null,
+      action.app?.id === "solana" ? solanaWallet?.publicKey : null,
+    ]);
+  }
+  function configureSignature(action: DraftAction, index: number) {
+    return signature([
+      trigger?.id,
+      triggerMetadata,
+      sampleText,
+      actions.slice(0, index + 1).map((item) => [item.app?.id, item.metadata]),
+    ]);
+  }
+  function previousOutputs(index: number) {
+    return Object.fromEntries(
+      actions.slice(0, index).flatMap((action, position) => {
+        const record = wizardRecords[`action:${action.key}`];
+        return record?.outcome === "passed" &&
+          record.reviewed === configureSignature(action, position) &&
+          record.output !== undefined
+          ? [[String(position), record.output]]
+          : [];
+      }),
+    );
+  }
+  async function runActionTest(index: number) {
+    if (!trigger || !triggerComplete)
+      throw new Error(
+        "Complete the trigger's Test section and select sample data first.",
+      );
+    setWizardRecords((previous) =>
+      invalidateActionReviews(
+        previous,
+        actions.slice(index).map((action) => action.key),
+      ),
+    );
+    const sampleData = JSON.parse(sampleText);
+    const prefix = actions.slice(0, index + 1);
+    if (prefix.some((action) => validateAction(action).length > 0))
+      throw new Error(
+        "Configure the preceding actions before testing mapped outputs.",
+      );
+    let workflowId = editId || testDraftId;
+    if (!workflowId) {
+      const response = await api.post(
+        "/api/v1/zap",
+        buildPayload(
+          name || "Untitled workflow",
+          trigger,
+          triggerMetadata,
+          prefix,
+        ),
+      );
+      workflowId = String(response.data.zapId);
+      setTestDraftId(workflowId);
+    }
+    const action = actions[index]!;
+    const response = await api.post(`/api/v1/zap/${workflowId}/test-step`, {
+      action: {
+        availableActionId: action.app!.id,
+        actionMetadata: action.metadata,
+      },
+      actionIndex: index,
+      sampleData,
+      previousOutputs: previousOutputs(index),
+      liveConfirmed: true,
+      requestId: crypto.randomUUID(),
+    });
+    return { workflowId, runId: String(response.data.run.id) };
+  }
 
   async function createSolanaWallet() {
     setWalletBusy(true);
@@ -382,7 +542,7 @@ function CreateZapContent() {
             }
             app={trigger}
             active={selection?.kind === "trigger"}
-            complete={!!trigger}
+            complete={triggerComplete}
             onClick={() => setSelection({ kind: "trigger" })}
           />
           <InsertLine onInsert={() => insertAction(0)} />
@@ -417,7 +577,17 @@ function CreateZapContent() {
                 active={
                   selection?.kind === "action" && selection.index === index
                 }
-                complete={!!action.app}
+                reviewStatus={
+                  wizardRecords[`action:${action.key}`]?.reviewed ===
+                  configureSignature(action, index)
+                    ? wizardRecords[`action:${action.key}`]?.outcome
+                    : undefined
+                }
+                complete={
+                  wizardRecords[`action:${action.key}`]?.reviewed ===
+                    configureSignature(action, index) &&
+                  Boolean(wizardRecords[`action:${action.key}`]?.outcome)
+                }
                 onClick={() => setSelection({ kind: "action", index })}
                 draggable
                 onDragStart={(event) => {
@@ -475,99 +645,320 @@ function CreateZapContent() {
               ×
             </button>
           </div>
-          <div className="p-6">
-            {loading && (
-              <div className="h-36 animate-pulse rounded-lg bg-surface-strong" />
-            )}
-            {!loading && selection.kind === "trigger" && (
+          {loading && (
+            <div className="m-6 h-36 animate-pulse rounded-lg bg-surface-strong" />
+          )}
+          {!loading && selection.kind === "trigger" && !trigger && (
+            <div className="p-6">
               <Chooser
                 items={triggers}
-                selectedId={trigger?.id}
-                onSelect={(app) => {
-                  setTrigger(app);
-                  setTriggerMetadata(
-                    app.id === "schedule"
-                      ? { intervalSeconds: "60" }
-                      : app.id === "polling"
-                        ? { intervalSeconds: "60", method: "GET" }
-                        : {},
-                  );
-                  setDirty(true);
-                }}
-                title="Trigger event"
+                title="Choose a trigger app"
+                onSelect={chooseTrigger}
               />
-            )}
-            {!loading &&
-              selection.kind === "trigger" &&
-              trigger &&
-              (trigger.id === "schedule" || trigger.id === "polling") && (
-                <div className="mt-5 space-y-3">
-                  <label className="block text-sm font-medium">
-                    Interval (seconds)
-                    <input
-                      className="mt-1 w-full rounded-lg border p-2"
-                      value={triggerMetadata.intervalSeconds ?? "60"}
-                      onChange={(e) => {
-                        setTriggerMetadata({
-                          ...triggerMetadata,
-                          intervalSeconds: e.target.value,
-                        });
+            </div>
+          )}
+          {!loading && selection.kind === "trigger" && trigger && (
+            <StepWizard
+              record={wizardRecords.trigger || {}}
+              onChange={(record) =>
+                setWizardRecords((previous) => ({
+                  ...previous,
+                  trigger: record,
+                }))
+              }
+              setupSignature={triggerSetupSignature}
+              configureSignature={triggerConfigureSignature}
+              setupErrors={trigger ? [] : ["Choose the trigger app and event."]}
+              configureErrors={triggerConfigurationErrors}
+              needsConfigure={trigger?.id !== "webhook"}
+              setup={
+                <div className="space-y-4">
+                  <div className="flex items-center gap-3 rounded-lg border border-border p-4">
+                    <AppIcon app={trigger} />
+                    <div>
+                      <h3 className="font-medium">{trigger.name}</h3>
+                      <p className="mt-1 text-xs text-secondary">
+                        {trigger.description || "Workflow trigger"}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      className="ml-auto text-xs font-medium text-accent"
+                      onClick={() => {
+                        setTrigger(undefined);
+                        setWizardRecords((previous) => ({
+                          ...previous,
+                          trigger: {},
+                        }));
+                        setDirty(true);
+                      }}
+                    >
+                      Change app
+                    </button>
+                  </div>
+                  <div className="rounded-lg border border-border p-4">
+                    <span className="text-xs text-subtle">Trigger event</span>
+                    <p className="mt-1 text-sm">
+                      {trigger.id === "webhook"
+                        ? "Catch a webhook"
+                        : trigger.id === "schedule"
+                          ? "Run on a schedule"
+                          : "Poll for changes"}
+                    </p>
+                  </div>
+                </div>
+              }
+              configure={
+                <div className="space-y-4">
+                  <h3 className="font-medium">Configure {trigger?.name}</h3>
+                  <Field
+                    label="Interval (seconds)"
+                    value={triggerMetadata.intervalSeconds || ""}
+                    placeholder="60"
+                    onChange={(value) => {
+                      setTriggerMetadata({
+                        ...triggerMetadata,
+                        intervalSeconds: value,
+                      });
+                      setDirty(true);
+                    }}
+                  />
+                  {trigger?.id === "polling" && (
+                    <Field
+                      label="Public HTTPS URL"
+                      value={triggerMetadata.url || ""}
+                      placeholder="https://api.example.com/feed"
+                      onChange={(value) => {
+                        setTriggerMetadata({ ...triggerMetadata, url: value });
                         setDirty(true);
                       }}
                     />
-                  </label>
-                  {trigger.id === "polling" && (
-                    <label className="block text-sm font-medium">
-                      HTTPS URL
-                      <input
-                        className="mt-1 w-full rounded-lg border p-2"
-                        value={triggerMetadata.url ?? ""}
-                        onChange={(e) => {
-                          setTriggerMetadata({
-                            ...triggerMetadata,
-                            url: e.target.value,
-                          });
-                          setDirty(true);
-                        }}
-                        placeholder="https://api.example.com/feed"
-                      />
-                    </label>
+                  )}
+                </div>
+              }
+              test={(complete) => (
+                <div className="space-y-4">
+                  <h3 className="font-medium">Select trigger test data</h3>
+                  <p className="text-xs leading-5 text-secondary">
+                    Use a captured webhook record or enter representative JSON.
+                    This prepares sample data for action tests; it does not
+                    publish the workflow or verify an external polling service.
+                  </p>
+                  {(editId || testDraftId) && trigger?.id === "webhook" && (
+                    <button
+                      type="button"
+                      className="button button-secondary w-full"
+                      onClick={async () => {
+                        try {
+                          const response = await api.get(
+                            `/api/v1/zap/${editId || testDraftId}/test-captures/latest`,
+                          );
+                          if (!response.data.capture)
+                            throw new Error(
+                              "No captured test webhook yet. Send a request to this workflow's test webhook or enter a sample below.",
+                            );
+                          setSampleText(
+                            JSON.stringify(
+                              response.data.capture.payload,
+                              null,
+                              2,
+                            ),
+                          );
+                          setSampleError("");
+                        } catch (caught) {
+                          setSampleError(
+                            caught instanceof Error
+                              ? caught.message
+                              : getErrorMessage(caught),
+                          );
+                        }
+                      }}
+                    >
+                      Find a captured record
+                    </button>
+                  )}
+                  <TextArea
+                    label="Trigger sample (JSON object)"
+                    value={sampleText}
+                    placeholder={
+                      '{"customer":{"name":"Ada","email":"ada@example.com"}}'
+                    }
+                    onChange={(value) => {
+                      setSampleText(value);
+                      setSampleError("");
+                    }}
+                  />
+                  {sampleError && (
+                    <p role="alert" className="text-xs text-danger">
+                      {sampleError}
+                    </p>
+                  )}
+                  <button
+                    type="button"
+                    className="button button-primary w-full"
+                    onClick={() => {
+                      try {
+                        const sample = JSON.parse(sampleText);
+                        if (
+                          !sample ||
+                          typeof sample !== "object" ||
+                          Array.isArray(sample)
+                        )
+                          throw new Error();
+                        complete("passed", sample);
+                        setSampleError("");
+                      } catch {
+                        setSampleError(
+                          "Enter a valid JSON object for your trigger sample.",
+                        );
+                      }
+                    }}
+                  >
+                    Continue with this sample
+                  </button>
+                  {triggerComplete && (
+                    <p className="text-xs text-success">
+                      Sample selected. Configure your action steps next.
+                    </p>
                   )}
                 </div>
               )}
-            {!loading &&
-              selection.kind === "action" &&
-              !selectedAction?.app && (
+            />
+          )}
+          {!loading &&
+            selection.kind === "action" &&
+            selectedAction &&
+            !selectedAction.app && (
+              <div className="p-6">
                 <Chooser
                   items={availableActions}
+                  title="Choose an app"
                   onSelect={(app) =>
                     updateAction(selection.index, {
                       app,
-                      metadata: app.id === "http" ? { method: "POST" } : {},
+                      metadata:
+                        app.id === "http"
+                          ? { method: "POST" }
+                          : app.id === "ai"
+                            ? { tier: "standard", model: "auto" }
+                            : {},
                     })
                   }
-                  title="Available actions"
+                />
+              </div>
+            )}
+          {!loading && selection.kind === "action" && selectedAction?.app && (
+            <StepWizard
+              record={wizardRecords[`action:${selectedAction.key}`] || {}}
+              onChange={(record) =>
+                setWizardRecords((previous) => ({
+                  ...previous,
+                  [`action:${selectedAction.key}`]: record,
+                }))
+              }
+              setupSignature={setupSignature(selectedAction)}
+              configureSignature={configureSignature(
+                selectedAction,
+                selection.index,
+              )}
+              setupErrors={actionSetupErrors(
+                selectedAction.app?.id,
+                selectedAction.metadata,
+                connections,
+                solanaWallet,
+              )}
+              configureErrors={validateAction(selectedAction)}
+              setup={
+                <>
+                  <ActionConfiguration
+                    phase="setup"
+                    action={selectedAction}
+                    connections={connections}
+                    solanaWallet={solanaWallet}
+                    walletBusy={walletBusy}
+                    onCreateWallet={createSolanaWallet}
+                    onChange={(metadata) =>
+                      updateAction(selection.index, { metadata })
+                    }
+                    onChangeApp={() =>
+                      updateAction(selection.index, {
+                        app: undefined,
+                        metadata: {},
+                      })
+                    }
+                  />
+                  <div className="mt-4 flex items-center justify-between text-xs">
+                    <a
+                      href="/connections"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-accent"
+                    >
+                      Connect an account ↗
+                    </a>
+                    <button
+                      type="button"
+                      className="text-secondary"
+                      onClick={async () => {
+                        try {
+                          const response = await api.get("/api/v1/connections");
+                          setConnections(response.data.connections);
+                        } catch (caught) {
+                          setError(getErrorMessage(caught));
+                        }
+                      }}
+                    >
+                      Refresh accounts
+                    </button>
+                  </div>
+                </>
+              }
+              configure={
+                <ActionConfiguration
+                  phase="configure"
+                  action={selectedAction}
+                  connections={connections}
+                  solanaWallet={solanaWallet}
+                  walletBusy={walletBusy}
+                  onCreateWallet={createSolanaWallet}
+                  onChange={(metadata) =>
+                    updateAction(selection.index, { metadata })
+                  }
+                  onChangeApp={() =>
+                    updateAction(selection.index, {
+                      app: undefined,
+                      metadata: {},
+                    })
+                  }
+                />
+              }
+              test={(complete) => (
+                <ActionStepTest
+                  key={configureSignature(selectedAction, selection.index)}
+                  actionId={selectedAction.app!.id}
+                  metadata={selectedAction.metadata}
+                  sample={(() => {
+                    try {
+                      return JSON.parse(sampleText);
+                    } catch {
+                      return {};
+                    }
+                  })()}
+                  previousOutputs={previousOutputs(selection.index)}
+                  record={wizardRecords[`action:${selectedAction.key}`] || {}}
+                  runTest={() => runActionTest(selection.index)}
+                  complete={complete}
+                  onFinish={() =>
+                    setSelection(
+                      selection.index + 1 < actions.length
+                        ? { kind: "action", index: selection.index + 1 }
+                        : null,
+                    )
+                  }
                 />
               )}
-            {!loading && selection.kind === "action" && selectedAction?.app && (
-              <ActionConfiguration
-                action={selectedAction}
-                connections={connections}
-                solanaWallet={solanaWallet}
-                walletBusy={walletBusy}
-                onCreateWallet={createSolanaWallet}
-                onChange={(metadata) =>
-                  updateAction(selection.index, { metadata })
-                }
-                onChangeApp={() =>
-                  updateAction(selection.index, {
-                    app: undefined,
-                    metadata: {},
-                  })
-                }
-              />
-            )}
-          </div>
+            />
+          )}
         </aside>
       )}
     </main>
@@ -590,6 +981,7 @@ function StepCard({
   app,
   active,
   complete,
+  reviewStatus,
   onClick,
   onRemove,
   draggable = false,
@@ -604,6 +996,7 @@ function StepCard({
   app?: AppOption;
   active: boolean;
   complete: boolean;
+  reviewStatus?: "passed" | "skipped";
   onClick: () => void;
   onRemove?: () => void;
   draggable?: boolean;
@@ -651,9 +1044,9 @@ function StepCard({
         </div>
       </div>
       <span
-        className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-medium ${complete ? "bg-success-soft text-success" : "bg-accent-soft text-accent-ink"}`}
+        className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-medium ${complete && reviewStatus !== "skipped" ? "bg-success-soft text-success" : "bg-accent-soft text-accent-ink"}`}
       >
-        {complete ? "✓" : "!"}
+        {complete ? (reviewStatus === "skipped" ? "—" : "✓") : "!"}
       </span>
       {onRemove && (
         <span
@@ -729,6 +1122,7 @@ function Chooser({
 
 function ActionConfiguration({
   action,
+  phase = "configure",
   connections,
   onChange,
   onChangeApp,
@@ -737,6 +1131,7 @@ function ActionConfiguration({
   onCreateWallet,
 }: {
   action: DraftAction;
+  phase?: "setup" | "configure";
   connections: AppConnection[];
   onChange: (metadata: Record<string, string>) => void;
   onChangeApp: () => void;
@@ -758,7 +1153,20 @@ function ActionConfiguration({
         </button>
       </div>
       <div className="rounded-lg border border-border p-4">
-        <h3 className="font-medium">Configure action</h3>
+        <h3 className="font-medium">
+          {phase === "setup" ? "App, event, and account" : "Configure action"}
+        </h3>
+        {phase === "setup" && (
+          <div className="my-4 rounded-lg border border-border p-3">
+            <span className="block text-xs text-subtle">Action event</span>
+            <p className="mt-1 text-sm">
+              {actionEvents[action.app?.id || ""] || action.app?.name}
+            </p>
+            <p className="mt-1 text-xs text-subtle">
+              This is the event available for this FlowForge app.
+            </p>
+          </div>
+        )}
         <p className="mt-1 text-xs leading-5 text-subtle">
           Use values like{" "}
           <code className="rounded bg-surface-strong px-1">
@@ -766,183 +1174,221 @@ function ActionConfiguration({
           </code>{" "}
           to insert data from the webhook payload.
         </p>
+        {action.app?.id === "ai" && (
+          <JonaConfiguration
+            metadata={metadata}
+            onChange={onChange}
+            section={phase}
+          />
+        )}
         {action.app?.id === "email" && (
           <div className="mt-5 space-y-4">
-            <ConnectionSelect
-              connectorKey="email"
-              connections={connections}
-              value={metadata.connectionId || ""}
-              optional
-              onChange={(value) =>
-                onChange({ ...metadata, connectionId: value })
-              }
-            />
-            <Field
-              label="To"
-              value={metadata.email || ""}
-              placeholder="{customer.email}"
-              onChange={(value) => onChange({ ...metadata, email: value })}
-            />
-            <TextArea
-              label="Message"
-              value={metadata.body || ""}
-              placeholder="Hi {customer.name}, your payment was received."
-              onChange={(value) => onChange({ ...metadata, body: value })}
-            />
+            {phase === "setup" && (
+              <ConnectionSelect
+                connectorKey="email"
+                connections={connections}
+                value={metadata.connectionId || ""}
+                optional
+                onChange={(value) =>
+                  onChange({ ...metadata, connectionId: value })
+                }
+              />
+            )}
+            {phase === "configure" && (
+              <Field
+                label="To"
+                value={metadata.email || ""}
+                placeholder="{customer.email}"
+                onChange={(value) => onChange({ ...metadata, email: value })}
+              />
+            )}
+            {phase === "configure" && (
+              <Field
+                label="Subject (optional)"
+                value={metadata.subject || ""}
+                placeholder="FlowForge notification"
+                onChange={(value) => onChange({ ...metadata, subject: value })}
+              />
+            )}
+            {phase === "configure" && (
+              <TextArea
+                label="Message"
+                value={metadata.body || ""}
+                placeholder="Hi {customer.name}, your payment was received."
+                onChange={(value) => onChange({ ...metadata, body: value })}
+              />
+            )}
           </div>
         )}
         {action.app?.id === "solana" && (
           <div className="mt-5 space-y-4">
-            <div className="rounded-lg border border-accent-border bg-accent-soft p-4">
-              <div className="text-xs font-medium uppercase tracking-[0.12em] text-accent-ink">
-                Solana devnet wallet
+            {phase === "setup" && (
+              <div className="rounded-lg border border-accent-border bg-accent-soft p-4">
+                <div className="text-xs font-medium uppercase tracking-[0.12em] text-accent-ink">
+                  Solana devnet wallet
+                </div>
+                {solanaWallet ? (
+                  <>
+                    <div className="mt-2 break-all font-mono text-xs text-secondary">
+                      {solanaWallet.publicKey}
+                    </div>
+                    <p className="mt-2 text-xs leading-5 text-secondary">
+                      This wallet sends the SOL when the webhook runs.
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <p className="mt-1 text-xs leading-5 text-secondary">
+                      Create your FlowForge devnet wallet before publishing this
+                      transfer automation.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={onCreateWallet}
+                      disabled={walletBusy}
+                      className="button button-primary mt-3 disabled:opacity-50"
+                    >
+                      {walletBusy ? "Creating…" : "Create Solana wallet"}
+                    </button>
+                  </>
+                )}
               </div>
-              {solanaWallet ? (
-                <>
-                  <div className="mt-2 break-all font-mono text-xs text-secondary">
-                    {solanaWallet.publicKey}
-                  </div>
-                  <p className="mt-2 text-xs leading-5 text-secondary">
-                    This wallet sends the SOL when the webhook runs.
-                  </p>
-                </>
-              ) : (
-                <>
-                  <p className="mt-1 text-xs leading-5 text-secondary">
-                    Create your FlowForge devnet wallet before publishing this
-                    transfer automation.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={onCreateWallet}
-                    disabled={walletBusy}
-                    className="button button-primary mt-3 disabled:opacity-50"
-                  >
-                    {walletBusy ? "Creating…" : "Create Solana wallet"}
-                  </button>
-                </>
-              )}
-            </div>
-            <Field
-              label="Wallet address"
-              value={metadata.address || ""}
-              placeholder="{wallet.address}"
-              onChange={(value) => onChange({ ...metadata, address: value })}
-            />
-            <Field
-              label="Amount in SOL"
-              value={metadata.amount || ""}
-              placeholder="{payment.amount}"
-              onChange={(value) => onChange({ ...metadata, amount: value })}
-            />
+            )}
+            {phase === "configure" && (
+              <Field
+                label="Wallet address"
+                value={metadata.address || ""}
+                placeholder="{wallet.address}"
+                onChange={(value) => onChange({ ...metadata, address: value })}
+              />
+            )}
+            {phase === "configure" && (
+              <Field
+                label="Amount in SOL"
+                value={metadata.amount || ""}
+                placeholder="{payment.amount}"
+                onChange={(value) => onChange({ ...metadata, amount: value })}
+              />
+            )}
           </div>
         )}
         {action.app?.id === "http" && (
           <div className="mt-5 space-y-4">
-            <ConnectionSelect
-              connectorKey="http"
-              connections={connections}
-              value={metadata.connectionId || ""}
-              optional
-              onChange={(value) =>
-                onChange({ ...metadata, connectionId: value })
-              }
-            />
-            <SelectField
-              label="Method"
-              value={metadata.method || "POST"}
-              options={["GET", "POST", "PUT", "PATCH", "DELETE"]}
-              onChange={(value) => onChange({ ...metadata, method: value })}
-            />
-            <Field
-              label="HTTPS URL"
-              value={metadata.url || ""}
-              placeholder="https://api.example.com/items"
-              onChange={(value) => onChange({ ...metadata, url: value })}
-            />
-            <TextArea
-              label="Headers (JSON)"
-              value={metadata.headers || ""}
-              placeholder={'{"content-type":"application/json"}'}
-              onChange={(value) => onChange({ ...metadata, headers: value })}
-            />
-            <TextArea
-              label="Body"
-              value={metadata.body || ""}
-              placeholder={'{"name":"{customer.name}"}'}
-              onChange={(value) => onChange({ ...metadata, body: value })}
-            />
+            {phase === "setup" && (
+              <ConnectionSelect
+                connectorKey="http"
+                connections={connections}
+                value={metadata.connectionId || ""}
+                optional
+                onChange={(value) =>
+                  onChange({ ...metadata, connectionId: value })
+                }
+              />
+            )}
+            {phase === "configure" && (
+              <SelectField
+                label="Method"
+                value={metadata.method || "POST"}
+                options={["GET", "POST", "PUT", "PATCH", "DELETE"]}
+                onChange={(value) => onChange({ ...metadata, method: value })}
+              />
+            )}
+            {phase === "configure" && (
+              <Field
+                label="HTTPS URL"
+                value={metadata.url || ""}
+                placeholder="https://api.example.com/items"
+                onChange={(value) => onChange({ ...metadata, url: value })}
+              />
+            )}
+            {phase === "configure" && (
+              <TextArea
+                label="Headers (JSON)"
+                value={metadata.headers || ""}
+                placeholder={'{"content-type":"application/json"}'}
+                onChange={(value) => onChange({ ...metadata, headers: value })}
+              />
+            )}
+            {phase === "configure" && (
+              <TextArea
+                label="Body"
+                value={metadata.body || ""}
+                placeholder={'{"name":"{customer.name}"}'}
+                onChange={(value) => onChange({ ...metadata, body: value })}
+              />
+            )}
           </div>
         )}
         {action.app?.id === "slack" && (
           <div className="mt-5 space-y-4">
-            <ConnectionSelect
-              connectorKey="slack"
-              connections={connections}
-              value={metadata.connectionId || ""}
-              onChange={(value) =>
-                onChange({ ...metadata, connectionId: value })
-              }
-            />
-            <Field
-              label="Channel ID"
-              value={metadata.channel || ""}
-              placeholder="C0123456789"
-              onChange={(value) => onChange({ ...metadata, channel: value })}
-            />
-            <TextArea
-              label="Message"
-              value={metadata.text || ""}
-              placeholder="New order from {customer.name}"
-              onChange={(value) => onChange({ ...metadata, text: value })}
-            />
+            {phase === "setup" && (
+              <ConnectionSelect
+                connectorKey="slack"
+                connections={connections}
+                value={metadata.connectionId || ""}
+                onChange={(value) =>
+                  onChange({ ...metadata, connectionId: value })
+                }
+              />
+            )}
+            {phase === "configure" && (
+              <Field
+                label="Channel ID"
+                value={metadata.channel || ""}
+                placeholder="C0123456789"
+                onChange={(value) => onChange({ ...metadata, channel: value })}
+              />
+            )}
+            {phase === "configure" && (
+              <TextArea
+                label="Message"
+                value={metadata.text || ""}
+                placeholder="New order from {customer.name}"
+                onChange={(value) => onChange({ ...metadata, text: value })}
+              />
+            )}
           </div>
         )}
         {action.app?.id === "google-sheets" && (
           <div className="mt-5 space-y-4">
-            <ConnectionSelect
-              connectorKey="google-sheets"
-              connections={connections}
-              value={metadata.connectionId || ""}
-              onChange={(value) =>
-                onChange({ ...metadata, connectionId: value })
-              }
-            />
-            <Field
-              label="Spreadsheet ID"
-              value={metadata.spreadsheetId || ""}
-              placeholder="1AbC..."
-              onChange={(value) =>
-                onChange({ ...metadata, spreadsheetId: value })
-              }
-            />
-            <Field
-              label="Range"
-              value={metadata.range || ""}
-              placeholder="Sheet1!A:Z"
-              onChange={(value) => onChange({ ...metadata, range: value })}
-            />
-            <TextArea
-              label="Row values (JSON array)"
-              value={metadata.values || ""}
-              placeholder={'["{customer.name}", "{customer.email}"]'}
-              onChange={(value) => onChange({ ...metadata, values: value })}
-            />
+            {phase === "setup" && (
+              <ConnectionSelect
+                connectorKey="google-sheets"
+                connections={connections}
+                value={metadata.connectionId || ""}
+                onChange={(value) =>
+                  onChange({ ...metadata, connectionId: value })
+                }
+              />
+            )}
+            {phase === "configure" && (
+              <Field
+                label="Spreadsheet ID"
+                value={metadata.spreadsheetId || ""}
+                placeholder="1AbC..."
+                onChange={(value) =>
+                  onChange({ ...metadata, spreadsheetId: value })
+                }
+              />
+            )}
+            {phase === "configure" && (
+              <Field
+                label="Range"
+                value={metadata.range || ""}
+                placeholder="Sheet1!A:Z"
+                onChange={(value) => onChange({ ...metadata, range: value })}
+              />
+            )}
+            {phase === "configure" && (
+              <TextArea
+                label="Row values (JSON array)"
+                value={metadata.values || ""}
+                placeholder={'["{customer.name}", "{customer.email}"]'}
+                onChange={(value) => onChange({ ...metadata, values: value })}
+              />
+            )}
           </div>
         )}
-      </div>
-      <div className="draft-notice" role="status">
-        <span className="draft-notice-icon">
-          <Icon name="check" size={16} />
-        </span>
-        <div>
-          <strong className="block text-sm font-medium">
-            Ready in your draft
-          </strong>
-          <p className="mt-1 text-xs leading-5 text-secondary">
-            These settings will be included when you save or publish.
-          </p>
-        </div>
       </div>
     </div>
   );
@@ -1072,6 +1518,8 @@ function TextArea({
   );
 }
 function actionDescription(id: string, metadata: Record<string, string>) {
+  if (id === "ai")
+    return metadata.instructions || "Configure instructions and input";
   if (id === "email")
     return metadata.email
       ? `Send to ${metadata.email}`
@@ -1110,78 +1558,6 @@ function buildPayload(
       actionMetadata: action.metadata,
     })),
   };
-}
-
-function validateAction(action: DraftAction) {
-  if (!action.app) return ["Choose an app for every action."];
-  if (action.app.id === "email") {
-    const errors: string[] = [];
-    const recipient = action.metadata.email?.trim() ?? "";
-    if (!recipient) errors.push("Email actions require a recipient.");
-    else if (
-      !recipient.includes("{") &&
-      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient)
-    )
-      errors.push("Enter a valid email recipient or payload template.");
-    if (!action.metadata.body?.trim())
-      errors.push("Email actions require a message.");
-    return errors;
-  }
-  if (action.app.id === "solana") {
-    const errors: string[] = [];
-    const address = action.metadata.address?.trim() ?? "";
-    const amount = action.metadata.amount?.trim() ?? "";
-    if (!address) errors.push("Solana actions require a wallet address.");
-    if (!amount) errors.push("Solana actions require an amount.");
-    else if (!amount.includes("{") && !(Number(amount) > 0))
-      errors.push("Solana amount must be positive or use a payload template.");
-    return errors;
-  }
-  if (action.app.id === "http") {
-    const errors: string[] = [];
-    if (!action.metadata.url?.trim())
-      errors.push("HTTP actions require a URL.");
-    else if (
-      !action.metadata.url.includes("{") &&
-      !action.metadata.url.startsWith("https://")
-    )
-      errors.push("HTTP actions require an HTTPS URL.");
-    if (!action.metadata.method) errors.push("HTTP actions require a method.");
-    for (const field of ["headers", "body"] as const) {
-      const value = action.metadata[field]?.trim();
-      if (field === "headers" && value && !value.includes("{")) {
-        try {
-          JSON.parse(value);
-        } catch {
-          errors.push("HTTP headers must be valid JSON.");
-        }
-      }
-    }
-    return errors;
-  }
-  if (action.app.id === "slack") {
-    const errors: string[] = [];
-    if (!action.metadata.connectionId)
-      errors.push("Slack actions require a connection.");
-    if (!action.metadata.channel?.trim())
-      errors.push("Slack actions require a channel ID.");
-    if (!action.metadata.text?.trim())
-      errors.push("Slack actions require a message.");
-    return errors;
-  }
-  if (action.app.id === "google-sheets") {
-    const errors: string[] = [];
-    if (!action.metadata.connectionId)
-      errors.push("Google Sheets actions require a connection.");
-    if (!action.metadata.spreadsheetId?.trim())
-      errors.push("Google Sheets actions require a spreadsheet ID.");
-    if (!action.metadata.range?.trim())
-      errors.push("Google Sheets actions require a range.");
-    if (!action.metadata.values?.trim())
-      errors.push("Google Sheets actions require row values.");
-    return errors;
-  }
-  return [];
 }
 
 function validateDraft(

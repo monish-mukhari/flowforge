@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { JonaMark } from "./JonaMark";
 
 export function Brand({
   compact = false,
@@ -10,21 +11,11 @@ export function Brand({
 }) {
   return (
     <Link href={href} className="brand" aria-label="FlowForge home">
-      <span className="brand-mark" aria-hidden="true">
-        <svg
-          width="18"
-          height="18"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.8"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        >
-          <rect x="3" y="3" width="6" height="6" rx="1.5" />
-          <rect x="15" y="15" width="6" height="6" rx="1.5" />
-          <path d="M9 6h5a4 4 0 0 1 4 4v5M6 9v9h9" />
-        </svg>
+      <span
+        className="inline-flex items-center justify-center"
+        aria-hidden="true"
+      >
+        <JonaMark size={30} />
       </span>
       <span
         className={`brand-wordmark ${compact ? "brand-wordmark-compact" : ""}`}

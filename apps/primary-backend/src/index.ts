@@ -3,6 +3,7 @@ import { zapRouter } from "./router/zap";
 import { userRouter } from "./router/user";
 import cors from "cors";
 import { actionRouter } from "./router/action";
+import { jonaRouter } from "./router/jona";
 import { triggerRouter } from "./router/trigger";
 import cookieParser from "cookie-parser";
 import helmet from "helmet";
@@ -88,6 +89,7 @@ app.use(
 app.use("/api/v1/zap", zapRouter);
 
 app.use("/api/v1/action", actionRouter);
+app.use("/api/v1/jona", jonaRouter);
 
 app.use("/api/v1/trigger", triggerRouter);
 app.use("/api/v1/connections", connectionRouter);

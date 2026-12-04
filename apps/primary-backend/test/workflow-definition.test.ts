@@ -6,6 +6,65 @@ import {
 } from "../src/workflow-definition";
 
 describe("workflow definitions", () => {
+  it("records Gemini provider and model in published snapshots", () => {
+    const snapshot = createDefinitionSnapshot({
+      name: "Gemini summary",
+      description: null,
+      trigger: { triggerId: "webhook", metadata: {} },
+      actions: [
+        {
+          actionId: "ai",
+          sortingOrder: 0,
+          metadata: {
+            provider: "gemini",
+            instructions: "Summarise",
+            input: "{payment.reason}",
+          },
+        },
+      ],
+    });
+    expect(snapshot.actions[0]?.actionMetadata).toMatchObject({
+      provider: "gemini",
+      model: "gemini-3.1-flash-lite",
+      maxOutputTokens: 512,
+    });
+  });
+  it("rejects AI loops and workflows above the AI attempt allowance", () => {
+    expect(() =>
+      validateConnectorConfiguration([
+        {
+          availableActionId: "loop",
+          actionMetadata: { action: { actionType: "ai" } },
+        },
+      ]),
+    ).toThrow("Add AI as a separate workflow step");
+    expect(() =>
+      validateConnectorConfiguration(
+        Array.from({ length: 6 }, () => ({
+          availableActionId: "ai",
+          actionMetadata: { instructions: "Summarise", input: "hello" },
+        })),
+      ),
+    ).toThrow("at most 5 AI steps");
+  });
+  it("pins AI defaults into published snapshots", () => {
+    const snapshot = createDefinitionSnapshot({
+      name: "AI summary",
+      description: null,
+      trigger: { triggerId: "webhook", metadata: {} },
+      actions: [
+        {
+          actionId: "ai",
+          sortingOrder: 0,
+          metadata: { instructions: "Summarise", input: "{payment.reason}" },
+        },
+      ],
+    });
+    expect(snapshot.actions[0]?.actionMetadata).toMatchObject({
+      model: "gemini-3.1-flash-lite",
+      maxOutputTokens: 512,
+    });
+  });
   it("accepts configured connectors and template values", () => {
     expect(() =>
       validateConnectorConfiguration([

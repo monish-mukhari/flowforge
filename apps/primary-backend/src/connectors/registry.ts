@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { aiActionSchema } from "@repo/ai/contract";
 
 const template = z.string().trim().min(1).max(100_000);
 const connectionId = z.string().uuid();
@@ -29,6 +30,43 @@ export type ConnectorContract = {
 };
 
 export const connectorRegistry: ConnectorContract[] = [
+  {
+    key: "ai",
+    version: 1,
+    name: "Jona",
+    description:
+      "AI by FlowForge. Summarise, classify, and create with managed credits or your own key.",
+    image: "jona",
+    authType: "NONE",
+    fields: [
+      {
+        key: "tier",
+        label: "Jona tier",
+        type: "select",
+        options: [
+          { label: "Standard · 1 credit", value: "standard" },
+          { label: "Prime · 3 credits", value: "prime" },
+          { label: "Pro · 5 credits", value: "pro" },
+          { label: "Bring your own key · 1 credit", value: "byok" },
+        ],
+      },
+      {
+        key: "instructions",
+        label: "Instructions",
+        type: "textarea",
+        required: true,
+        placeholder: "Summarise this payment failure in two sentences.",
+      },
+      {
+        key: "input",
+        label: "Input data",
+        type: "textarea",
+        required: true,
+        placeholder: "Customer: {customer.name}. Reason: {failure.reason}",
+      },
+    ],
+    schema: aiActionSchema,
+  },
   {
     key: "email",
     version: 1,
@@ -228,8 +266,21 @@ export const connectorRegistry: ConnectorContract[] = [
 export function connectorContract(key: string) {
   const existing = connectorRegistry.find((connector) => connector.key === key);
   if (existing) return existing;
-  if ((["filter", "branch", "transform", "delay", "loop"] as const).includes(key as never))
-    return { key, version: 1, name: key, description: `Built-in ${key} workflow step.`, image: key, authType: "NONE" as const, fields: [], schema: z.record(z.string(), z.unknown()) } as ConnectorContract;
+  if (
+    (["filter", "branch", "transform", "delay", "loop"] as const).includes(
+      key as never,
+    )
+  )
+    return {
+      key,
+      version: 1,
+      name: key,
+      description: `Built-in ${key} workflow step.`,
+      image: key,
+      authType: "NONE" as const,
+      fields: [],
+      schema: z.record(z.string(), z.unknown()),
+    } as ConnectorContract;
   return undefined;
 }
 

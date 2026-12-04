@@ -22,7 +22,7 @@ export function redactRunData(value: unknown): unknown {
 export function redactRun<T>(run: T): T {
   if (!run || typeof run !== "object") return run;
   const copy = { ...(run as Record<string, unknown>) };
-  for (const field of ["metadata", "definitionSnapshot"] as const) {
+  for (const field of ["metadata", "definitionSnapshot", "testContext"] as const) {
     if (field in copy) copy[field] = redactRunData(copy[field]);
   }
   if (Array.isArray(copy.steps)) {

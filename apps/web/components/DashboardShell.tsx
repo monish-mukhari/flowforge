@@ -87,6 +87,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
     ["/dashboard", "workflow", "My workflows"],
     ["/runs", "history", "Run history"],
     ["/connections", "connections", "Connections"],
+    ["/jona", "spark", "Jona AI"],
     ["/templates", "templates", "Templates"],
     ["/crypto", "crypto", "Crypto settings"],
     ["/workspace", "workspace", "Workspace"],

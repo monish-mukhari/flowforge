@@ -2,6 +2,7 @@
   "name": "zapier",
   "private": true,
   "scripts": {
+    "ai:eval": "esbuild packages/ai/src/eval.ts --bundle --platform=node --outfile=.project-local/ai-eval.cjs && node --env-file-if-exists=.env .project-local/ai-eval.cjs",
     "build": "turbo build",
     "dev": "turbo dev",
     "docker:up": "docker compose up --build",

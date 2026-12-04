@@ -9,6 +9,14 @@ import { z } from "zod";
 import { parse } from "./parser";
 import { sendSol } from "./solana";
 import { executeConnectorAction } from "./connector-executors";
+import { AIActionError } from "@repo/ai/client";
+import { AI_MAX_CALLS_PER_RUN } from "@repo/ai/contract";
+import { aiActionSchema, jonaCredits } from "@repo/ai/contract";
+import {
+  JonaCreditError,
+  reserveJonaCredits,
+  settleJonaCredits,
+} from "@repo/db/jona-credits";
 import {
   executionErrorMessage,
   retryDelayMs,
@@ -85,16 +93,17 @@ let consumer: Consumer | undefined;
 let shuttingDown = false;
 let workerReady = false;
 
-async function withTimeout<T>(operation: Promise<T>) {
+async function withTimeout<T>(operation: (signal: AbortSignal) => Promise<T>) {
   let timer: NodeJS.Timeout | undefined;
+  const controller = new AbortController();
   try {
     return await Promise.race([
-      operation,
+      operation(controller.signal),
       new Promise<T>((_, reject) => {
-        timer = setTimeout(
-          () => reject(new Error("ACTION_TIMEOUT")),
-          config.ACTION_TIMEOUT_MS,
-        );
+        timer = setTimeout(() => {
+          reject(new Error("ACTION_TIMEOUT"));
+          controller.abort();
+        }, config.ACTION_TIMEOUT_MS);
         timer.unref();
       }),
     ]);
@@ -130,6 +139,8 @@ async function claimStep(zapRunId: string, stage: number) {
           metadata: true,
           status: true,
           startedAt: true,
+          isTest: true,
+          testContext: true,
           zap: { select: { id: true, userId: true, name: true } },
         },
       },
@@ -158,8 +169,39 @@ async function claimStep(zapRunId: string, stage: number) {
 
 async function executeStep(
   step: NonNullable<Awaited<ReturnType<typeof claimStep>>>,
+  signal: AbortSignal,
 ) {
   const actionMetadata = metadataSchema.parse(step.input);
+  if (step.actionType === "ai") {
+    const attempts = await prisma.zapRunStep.aggregate({
+      where: { zapRunId: step.zapRunId, actionType: "ai" },
+      _sum: { attemptCount: true },
+    });
+    // Include the current claim and attempts whose provider billing is unknown.
+    if ((attempts._sum.attemptCount ?? 0) > AI_MAX_CALLS_PER_RUN)
+      throw new AIActionError(
+        "AI_RUN_BUDGET_EXCEEDED: Maximum 5 AI attempts per run",
+      );
+    const configuration = aiActionSchema.parse(actionMetadata);
+    try {
+      if (!step.zapRun.isTest)
+        await prisma.$transaction((tx) =>
+          reserveJonaCredits(tx, {
+            userId: step.zapRun.zap.userId,
+            stepId: step.id,
+            runId: step.zapRunId,
+            workflowId: step.zapRun.zap.id,
+            tier: configuration.tier,
+            model: configuration.model,
+            credits: jonaCredits(configuration.tier),
+          }),
+        );
+    } catch (error) {
+      if (error instanceof JonaCreditError)
+        throw new AIActionError(error.message);
+      throw error;
+    }
+  }
   const previous = await prisma.zapRunStep.findMany({
     where: { zapRunId: step.zapRunId, status: "SUCCEEDED" },
     orderBy: { sortingOrder: "asc" },
@@ -167,48 +209,101 @@ async function executeStep(
   });
   const runMetadata = {
     ...metadataSchema.parse(step.zapRun.metadata),
-    steps: Object.fromEntries(previous.map((item) => [item.sortingOrder, item.output ?? {}])),
-    last: previous.at(-1)?.output ?? {},
+    steps: {
+      ...(step.zapRun.isTest
+        ? ((
+            step.zapRun.testContext as {
+              steps?: Record<string, unknown>;
+            } | null
+          )?.steps ?? {})
+        : {}),
+      ...Object.fromEntries(
+        previous.map((item) => [item.sortingOrder, item.output ?? {}]),
+      ),
+    },
+    last:
+      previous.at(-1)?.output ??
+      (step.zapRun.isTest
+        ? ((step.zapRun.testContext as { last?: unknown } | null)?.last ?? {})
+        : {}),
   };
   if (step.actionType === "delay") {
-    const delayMs = Math.min(300_000, Math.max(0, Number(actionMetadata.delayMs ?? 0)));
+    const delayMs = Math.min(
+      300_000,
+      Math.max(0, Number(actionMetadata.delayMs ?? 0)),
+    );
     if (delayMs) await new Promise((resolve) => setTimeout(resolve, delayMs));
     return { delayedMs: delayMs };
   }
   if (step.actionType === "transform") {
-    const source = actionMetadata.input === undefined
-      ? runMetadata
-      : JSON.parse(parse(String(actionMetadata.input), runMetadata));
+    const source =
+      actionMetadata.input === undefined
+        ? runMetadata
+        : JSON.parse(parse(String(actionMetadata.input), runMetadata));
     const operation = String(actionMetadata.operation ?? "identity");
     if (operation === "json") return { value: source };
     if (operation === "pick") {
-      const path = String(actionMetadata.path ?? "").split(".").filter(Boolean);
+      const path = String(actionMetadata.path ?? "")
+        .split(".")
+        .filter(Boolean);
       let value: unknown = source;
-      for (const key of path) value = value && typeof value === "object" ? (value as Record<string, unknown>)[key] : undefined;
+      for (const key of path)
+        value =
+          value && typeof value === "object"
+            ? (value as Record<string, unknown>)[key]
+            : undefined;
       return { value };
     }
-    if (operation === "set") return { value: { [String(actionMetadata.path ?? "value")]: actionMetadata.value } };
+    if (operation === "set")
+      return {
+        value: {
+          [String(actionMetadata.path ?? "value")]: actionMetadata.value,
+        },
+      };
     return { value: source };
   }
   if (step.actionType === "filter" || step.actionType === "branch") {
-    const left = actionMetadata.input === undefined ? runMetadata : parse(String(actionMetadata.input), runMetadata);
+    const left =
+      actionMetadata.input === undefined
+        ? runMetadata
+        : parse(String(actionMetadata.input), runMetadata);
     const right = actionMetadata.value;
     const operator = String(actionMetadata.operator ?? "equals");
-    const matches = operator === "notEquals" ? left !== right : operator === "contains" ? String(left).includes(String(right)) : left === right;
+    const matches =
+      operator === "notEquals"
+        ? left !== right
+        : operator === "contains"
+          ? String(left).includes(String(right))
+          : left === right;
     return { matched: matches, branch: matches ? "true" : "false" };
   }
   if (step.actionType === "loop") {
-    const items = JSON.parse(parse(String(actionMetadata.items ?? "[]"), runMetadata)) as unknown;
-    if (!Array.isArray(items)) throw new Error("Loop items must be a JSON array");
+    const items = JSON.parse(
+      parse(String(actionMetadata.items ?? "[]"), runMetadata),
+    ) as unknown;
+    if (!Array.isArray(items))
+      throw new Error("Loop items must be a JSON array");
     const nested = metadataSchema.parse(actionMetadata.action ?? {});
+    if (nested.actionType === "ai")
+      throw new AIActionError(
+        "AI_LOOP_UNSUPPORTED: Add AI as a separate workflow step",
+      );
     const results: unknown[] = [];
     for (const item of items) {
-      results.push(await executeConnectorAction({
-        actionType: String(nested.actionType), connectorVersion: 1,
-        actionMetadata: nested.actionMetadata && typeof nested.actionMetadata === "object" ? nested.actionMetadata as Record<string, unknown> : {},
-        runMetadata: { ...runMetadata, item }, userId: step.zapRun.zap.userId,
-        idempotencyKey: `${step.idempotencyKey}:${results.length}`,
-      }));
+      results.push(
+        await executeConnectorAction({
+          actionType: String(nested.actionType),
+          connectorVersion: 1,
+          actionMetadata:
+            nested.actionMetadata && typeof nested.actionMetadata === "object"
+              ? (nested.actionMetadata as Record<string, unknown>)
+              : {},
+          runMetadata: { ...runMetadata, item },
+          userId: step.zapRun.zap.userId,
+          idempotencyKey: `${step.idempotencyKey}:${results.length}`,
+          signal,
+        }),
+      );
     }
     return { count: results.length, results };
   }
@@ -219,8 +314,12 @@ async function executeStep(
     runMetadata,
     userId: step.zapRun.zap.userId,
     idempotencyKey: step.idempotencyKey,
+    signal,
   });
-  if (connectorResult) return connectorResult;
+  if (connectorResult)
+    return step.zapRun.isTest && step.actionType === "ai"
+      ? { ...connectorResult, billing: { mode: "test", credits: 0 } }
+      : connectorResult;
   if (step.actionType === "solana") {
     const wallet = await prisma.solanaWallet.findUnique({
       where: { userId: step.zapRun.zap.userId },
@@ -247,7 +346,12 @@ async function completeStep(
   const now = new Date();
   await prisma.$transaction(async (tx) => {
     const released = await tx.zapRunStep.updateMany({
-      where: { id: step.id, status: "RUNNING", leaseOwner: config.WORKER_ID },
+      where: {
+        id: step.id,
+        status: "RUNNING",
+        leaseOwner: config.WORKER_ID,
+        attemptCount: step.attemptCount,
+      },
       data: {
         status: "SUCCEEDED",
         output: output as Prisma.InputJsonValue,
@@ -259,6 +363,8 @@ async function completeStep(
     });
     if (released.count !== 1)
       throw new Error("Worker lease was lost before completion");
+    if (step.actionType === "ai")
+      await settleJonaCredits(tx, step.id, output.continued !== true);
     await tx.zapRunAttempt.update({
       where: {
         zapRunStepId_attemptNumber: {
@@ -303,10 +409,31 @@ async function failStep(
   const now = new Date();
   const message = executionErrorMessage(error);
   const timedOut = message === "ACTION_TIMEOUT";
-  const retry = shouldRetry(step.attemptCount, step.maxAttempts);
+  const retry =
+    shouldRetry(step.attemptCount, step.maxAttempts) &&
+    (!(error instanceof AIActionError) || error.retryable);
   const backoff = retryDelayMs(step.attemptCount, config.RETRY_BASE_MS);
   const nextAttemptAt = new Date(now.getTime() + backoff);
   await prisma.$transaction(async (tx) => {
+    const released = await tx.zapRunStep.updateMany({
+      where: {
+        id: step.id,
+        status: "RUNNING",
+        leaseOwner: config.WORKER_ID,
+        attemptCount: step.attemptCount,
+      },
+      data: {
+        status: retry ? "RETRY_SCHEDULED" : "DEAD_LETTER",
+        lastError: message,
+        leaseOwner: null,
+        leaseExpiresAt: null,
+        nextAttemptAt,
+        ...(!retry ? { completedAt: now } : {}),
+      },
+    });
+    if (released.count !== 1) return;
+    if (!retry && step.actionType === "ai")
+      await settleJonaCredits(tx, step.id, false);
     await tx.zapRunAttempt.update({
       where: {
         zapRunStepId_attemptNumber: {
@@ -318,18 +445,10 @@ async function failStep(
         status: timedOut ? "TIMED_OUT" : "FAILED",
         errorCode: timedOut ? "ACTION_TIMEOUT" : "ACTION_FAILED",
         errorMessage: message,
+        ...(error instanceof AIActionError && error.details
+          ? { output: error.details as Prisma.InputJsonValue }
+          : {}),
         completedAt: now,
-      },
-    });
-    await tx.zapRunStep.update({
-      where: { id: step.id },
-      data: {
-        status: retry ? "RETRY_SCHEDULED" : "DEAD_LETTER",
-        lastError: message,
-        leaseOwner: null,
-        leaseExpiresAt: null,
-        nextAttemptAt,
-        ...(!retry ? { completedAt: now } : {}),
       },
     });
     await tx.zapRun.update({
@@ -340,7 +459,7 @@ async function failStep(
         ...(!retry ? { completedAt: now } : {}),
       },
     });
-    if (!retry) {
+    if (!retry && !step.zapRun.isTest) {
       await tx.runNotification.upsert({
         where: { zapRunId: step.zapRunId },
         create: {
@@ -402,7 +521,7 @@ async function processEvent(zapRunId: string, stage: number) {
   );
   heartbeat.unref();
   try {
-    const output = await withTimeout(executeStep(step));
+    const output = await withTimeout((signal) => executeStep(step, signal));
     await completeStep(step, output);
     logger.info(
       {
@@ -416,8 +535,14 @@ async function processEvent(zapRunId: string, stage: number) {
   } catch (error) {
     const policy = metadataSchema.parse(step.input).onError;
     if (policy === "continue") {
-      await completeStep(step, { error: executionErrorMessage(error), continued: true });
-      logger.warn({ zapRunId, stage }, "workflow step failed and continued by policy");
+      await completeStep(step, {
+        error: executionErrorMessage(error),
+        continued: true,
+      });
+      logger.warn(
+        { zapRunId, stage },
+        "workflow step failed and continued by policy",
+      );
     } else {
       await failStep(step, error);
     }

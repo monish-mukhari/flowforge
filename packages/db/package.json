@@ -20,6 +20,7 @@
     "@prisma/client": "6.19.3"
   },
   "exports": {
+    "./jona-credits": "./src/jona-credits.ts",
     "./client": "./src/index.ts",
     "./connection-crypto": "./src/connection-crypto.ts",
     "./connection-oauth": "./src/connection-oauth.ts"

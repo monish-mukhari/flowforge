@@ -24,6 +24,29 @@ describe("primary API security contract", () => {
     expect(response.status).toBe(401);
     expect(response.body.error.code).toBe("UNAUTHORIZED");
   });
+  it("protects Jona balance and BYOK connection creation", async () => {
+    expect((await request(app).get("/api/v1/jona")).status).toBe(401);
+    expect(
+      (
+        await request(app)
+          .post("/api/v1/connections")
+          .send({
+            connectorKey: "ai",
+            name: "My key",
+            credentials: { provider: "gemini", apiKey: "fake-test-key" },
+          })
+      ).status,
+    ).toBe(401);
+  });
+  it("requires authentication before queuing a live step test", async () => {
+    expect(
+      (
+        await request(app)
+          .post(`/api/v1/zap/${crypto.randomUUID()}/test-step`)
+          .send({ liveConfirmed: true })
+      ).status,
+    ).toBe(401);
+  });
   it("does not let profile reads exhaust the authentication quota", async () => {
     for (let index = 0; index < 51; index += 1) {
       const response = await request(app).get("/api/v1/user");

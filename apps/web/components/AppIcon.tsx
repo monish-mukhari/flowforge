@@ -3,6 +3,7 @@ import type { AppOption } from "../lib/types";
 import { Icon, type IconName } from "./Icon";
 
 const providers: Record<string, string> = {
+  ai: "/connectors/jona.svg",
   email: "/connectors/gmail.png",
   gmail: "/connectors/gmail.png",
   "google-sheets": "/connectors/googlesheets.png",
@@ -10,6 +11,7 @@ const providers: Record<string, string> = {
   solana: "/connectors/solana-mark.svg",
 };
 const builtins: Record<string, IconName> = {
+  ai: "spark",
   webhook: "webhook",
   http: "http",
   schedule: "schedule",

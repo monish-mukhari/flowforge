@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { aiActionSchema } from "@repo/ai/contract";
 import { randomBytes, randomUUID } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import prisma from "@repo/db/client";
@@ -84,6 +85,7 @@ function ownedRunWhere(
 ): Prisma.ZapRunWhereInput {
   const createdAt = runDateFilter(query);
   return {
+    isTest: false,
     zap: {
       OR: [{ userId }, { organization: { members: { some: { userId } } } }],
       ...(query.workflowId ? { id: query.workflowId } : {}),
@@ -126,6 +128,32 @@ async function ensureAvailableConnectors(
       "Workflow contains an unavailable trigger or action",
     );
   validateConnectorConfiguration(actions);
+  for (const action of actions) {
+    if (action.availableActionId !== "ai") continue;
+    const configuration = aiActionSchema.parse(action.actionMetadata ?? {});
+    if (
+      configuration.tier !== "byok" &&
+      !(process.env.JONA_MANAGED_TIERS ?? "standard,prime,pro")
+        .split(",")
+        .includes(configuration.tier)
+    )
+      throw new HttpError(
+        400,
+        "JONA_TIER_UNAVAILABLE",
+        "Managed capacity for this Jona tier is not enabled. Choose another tier or use your own key.",
+      );
+    if (
+      configuration.tier !== "byok" &&
+      !(process.env.JONA_MANAGED_PROVIDERS ?? "gemini")
+        .split(",")
+        .includes(configuration.provider)
+    )
+      throw new HttpError(
+        400,
+        "JONA_MODEL_UNAVAILABLE",
+        "This managed Jona model is not currently enabled",
+      );
+  }
   const requestedConnections = actions.flatMap((action) => {
     const connectionId = action.actionMetadata?.connectionId;
     return typeof connectionId === "string"
@@ -139,7 +167,7 @@ async function ensureAvailableConnectors(
         status: { not: "REVOKED" },
         OR: [{ userId }, { organization: { members: { some: { userId } } } }],
       },
-      select: { id: true, connectorKey: true },
+      select: { id: true, connectorKey: true, externalAccountName: true },
     });
     const byId = new Map(
       connections.map((connection) => [connection.id, connection.connectorKey]),
@@ -147,6 +175,21 @@ async function ensureAvailableConnectors(
     const invalid = requestedConnections.some(
       (connection) => byId.get(connection.id) !== connection.connectorKey,
     );
+    for (const action of actions.filter(
+      (item) => item.availableActionId === "ai",
+    )) {
+      const configuration = aiActionSchema.parse(action.actionMetadata ?? {});
+      if (
+        configuration.tier === "byok" &&
+        connections.find((item) => item.id === configuration.connectionId)
+          ?.externalAccountName !== configuration.provider
+      )
+        throw new HttpError(
+          400,
+          "JONA_CONNECTION_MISMATCH",
+          "Choose a key connection for the selected model provider",
+        );
+    }
     if (
       invalid ||
       connections.length !==
@@ -221,6 +264,152 @@ async function workflowAccessRole(
   });
   return member?.role ?? "VIEWER";
 }
+
+router.post(
+  "/:zapId/test-step",
+  authMiddleware,
+  asyncRoute(async (req, res) => {
+    const { zapId } = ZapIdSchema.parse(req.params);
+    const workflow = await findOwnedWorkflow(req.userId!, zapId, "EDITOR");
+    const input = z
+      .object({
+        action: z
+          .object({
+            availableActionId: z.string().min(1),
+            actionMetadata: z.record(z.string(), z.unknown()),
+          })
+          .strict(),
+        actionIndex: z.number().int().min(0).max(24),
+        sampleData: z.record(z.string(), z.unknown()),
+        previousOutputs: z.record(z.string(), z.unknown()).default({}),
+        liveConfirmed: z.literal(true),
+        requestId: z.string().uuid(),
+      })
+      .strict()
+      .parse(req.body);
+    if (
+      JSON.stringify(input.sampleData).length +
+        JSON.stringify(input.previousOutputs).length >
+      64000
+    )
+      throw new HttpError(
+        400,
+        "TEST_DATA_TOO_LARGE",
+        "Keep test data under 64,000 characters",
+      );
+    if (!workflow.trigger)
+      throw new HttpError(
+        400,
+        "TRIGGER_REQUIRED",
+        "Configure a workflow trigger before testing",
+      );
+    await ensureAvailableConnectors(
+      workflow.userId,
+      workflow.trigger.triggerId,
+      [input.action],
+    );
+    const previous = Object.fromEntries(
+      Object.entries(input.previousOutputs).filter(
+        ([key]) => /^\d+$/.test(key) && Number(key) < input.actionIndex,
+      ),
+    );
+    const keys = Object.keys(previous)
+      .map(Number)
+      .sort((a, b) => a - b);
+    const runId = randomUUID();
+    const actionMetadata =
+      input.action.availableActionId === "ai"
+        ? aiActionSchema.parse(input.action.actionMetadata)
+        : input.action.actionMetadata;
+    const run = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(${workflow.userId})::text`;
+      const existing = await tx.zapRun.findUnique({
+        where: {
+          zapId_idempotencyKey: {
+            zapId,
+            idempotencyKey: `step-test:${input.requestId}`,
+          },
+        },
+        select: { id: true, status: true },
+      });
+      if (existing) return existing;
+      const count = await tx.zapRun.count({
+        where: {
+          isTest: true,
+          zap: { userId: workflow.userId },
+          createdAt: { gte: new Date(Date.now() - 86400000) },
+        },
+      });
+      if (count >= 30)
+        throw new HttpError(
+          429,
+          "TEST_LIMIT_REACHED",
+          "This account has reached its daily limit of 30 live step tests",
+        );
+      return tx.zapRun.upsert({
+        where: {
+          zapId_idempotencyKey: {
+            zapId,
+            idempotencyKey: `step-test:${input.requestId}`,
+          },
+        },
+        create: {
+          id: runId,
+          zapId,
+          isTest: true,
+          idempotencyKey: `step-test:${input.requestId}`,
+          metadata: input.sampleData as Prisma.InputJsonValue,
+          testContext: {
+            steps: previous,
+            last: previous[String(keys.at(-1))] ?? {},
+          } as Prisma.InputJsonValue,
+          definitionSnapshot: {
+            name: workflow.name,
+            testActionIndex: input.actionIndex,
+            actions: [
+              {
+                ...input.action,
+                actionMetadata,
+                sortingOrder: 0,
+                connectorVersion: 1,
+              },
+            ],
+          } as Prisma.InputJsonValue,
+          steps: {
+            create: {
+              sortingOrder: 0,
+              actionType: input.action.availableActionId,
+              connectorVersion: 1,
+              input: actionMetadata as Prisma.InputJsonValue,
+              idempotencyKey: `${runId}:0`,
+              maxAttempts: 1,
+            },
+          },
+          zapRunOutbox: { create: { stage: 0 } },
+        },
+        update: {},
+        select: { id: true, status: true },
+      });
+    });
+    res.status(202).json({ run });
+  }),
+);
+
+router.get(
+  "/:zapId/test-step/:runId",
+  authMiddleware,
+  asyncRoute(async (req, res) => {
+    const { zapId } = ZapIdSchema.parse(req.params);
+    const runId = z.string().uuid().parse(req.params.runId);
+    await findOwnedWorkflow(req.userId!, zapId, "EDITOR");
+    const run = await prisma.zapRun.findFirst({
+      where: { id: runId, zapId, isTest: true },
+      include: { steps: { include: { attempts: true } } },
+    });
+    if (!run) throw new HttpError(404, "TEST_NOT_FOUND", "Step test not found");
+    res.json({ run: redactRun(run) });
+  }),
+);
 
 router.post(
   "/",
@@ -820,6 +1009,7 @@ router.get(
     await findOwnedWorkflow(userId, zapId, "VIEWER");
     const createdAt = runDateFilter(query);
     const summaryWhere: Prisma.ZapRunWhereInput = {
+      isTest: false,
       zapId,
       ...(createdAt ? { createdAt } : {}),
     };
@@ -1048,6 +1238,12 @@ router.post(
     });
     if (!source)
       throw new HttpError(404, "RUN_NOT_FOUND", "Workflow run not found");
+    if (source.isTest)
+      throw new HttpError(
+        409,
+        "USE_STEP_TEST",
+        "Use the editor to retest this action.",
+      );
     if (!source.definitionSnapshot)
       throw new HttpError(
         409,
