@@ -3,6 +3,21 @@ import type { Prisma } from "@prisma/client";
 import { HttpError } from "./errors";
 import { connectorContract } from "./connectors/registry";
 import { aiActionSchema } from "@repo/ai/contract";
+import { triggerConfig } from "@repo/connectors/triggers";
+
+export function validateTriggerConfiguration(id: string, metadata: unknown) {
+  try {
+    return triggerConfig(id, metadata);
+  } catch (error) {
+    throw new HttpError(
+      400,
+      "INVALID_TRIGGER_CONFIGURATION",
+      error instanceof Error
+        ? error.message
+        : "Configure the trigger event correctly",
+    );
+  }
+}
 
 export type WorkflowActionInput = {
   availableActionId: string;
@@ -62,6 +77,12 @@ type DefinitionSource = {
 };
 
 export function createDefinitionSnapshot(workflow: DefinitionSource) {
+  if (!workflow.actions.length)
+    throw new HttpError(
+      400,
+      "WORKFLOW_ACTION_REQUIRED",
+      "Add and configure an action before publishing this workflow",
+    );
   if (!workflow.trigger)
     throw new HttpError(
       400,
@@ -73,7 +94,10 @@ export function createDefinitionSnapshot(workflow: DefinitionSource) {
     description: workflow.description,
     trigger: {
       availableTriggerId: workflow.trigger.triggerId,
-      triggerMetadata: workflow.trigger.metadata,
+      triggerMetadata: validateTriggerConfiguration(
+        workflow.trigger.triggerId,
+        workflow.trigger.metadata,
+      ) as Prisma.InputJsonValue,
     },
     actions: workflow.actions.map((action) => ({
       availableActionId: action.actionId,

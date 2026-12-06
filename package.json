@@ -15,7 +15,8 @@
     "db:backup": "node scripts/postgres-backup.mjs backup",
     "db:verify-backup": "node scripts/postgres-backup.mjs verify",
     "db:restore": "node scripts/postgres-backup.mjs restore",
-    "format": "prettier --write \"**/*.{ts,tsx,md}\""
+    "format": "prettier --write \"**/*.{ts,tsx,md}\"",
+    "connector:create": "node scripts/create-connector.mjs"
   },
   "devDependencies": {
     "@vitest/coverage-v8": "^2.1.9",

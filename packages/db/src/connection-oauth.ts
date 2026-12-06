@@ -1,3 +1,4 @@
+import { oauthService } from "@repo/connectors/credentials";
 import type { AppConnection, Prisma } from "@prisma/client";
 import prisma from "./index";
 import {
@@ -5,7 +6,7 @@ import {
   encryptConnectionCredentials,
 } from "./connection-crypto";
 
-export type OAuthConnectorKey = "slack" | "google-sheets";
+export type OAuthConnectorKey = "slack" | "google-sheets" | "gmail";
 
 export type OAuthClients = {
   slack?: { clientId: string; clientSecret: string };
@@ -31,7 +32,7 @@ function refreshRequest(
   refreshToken: string,
   clients: OAuthClients,
 ): { url: string; headers: Record<string, string>; body: URLSearchParams } {
-  if (connectorKey === "google-sheets") {
+  if (connectorKey !== "slack") {
     const client = clients.google;
     if (!client)
       throw new ConnectionTokenError(
@@ -39,7 +40,7 @@ function refreshRequest(
         "OAUTH_NOT_CONFIGURED",
       );
     return {
-      url: "https://oauth2.googleapis.com/token",
+      url: oauthService(connectorKey)!.tokenUrl,
       headers: { "content-type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({
         client_id: client.clientId,
@@ -57,7 +58,7 @@ function refreshRequest(
       "OAUTH_NOT_CONFIGURED",
     );
   return {
-    url: "https://slack.com/api/oauth.v2.access",
+    url: oauthService(connectorKey)!.tokenUrl,
     headers: {
       authorization: `Basic ${Buffer.from(`${client.clientId}:${client.clientSecret}`).toString("base64")}`,
       "content-type": "application/x-www-form-urlencoded",
@@ -75,7 +76,7 @@ export function isRevokedOAuthError(
   body: Record<string, unknown>,
 ) {
   const providerCode = String(body.error ?? "");
-  if (connectorKey === "google-sheets")
+  if (connectorKey !== "slack")
     return status === 401 || providerCode === "invalid_grant";
   return [
     "account_inactive",
@@ -317,10 +318,7 @@ export async function revokeProviderAccess(
           headers: { "content-type": "application/x-www-form-urlencoded" },
           body: new URLSearchParams({ token }),
         });
-  if (
-    !response.ok &&
-    !(connectorKey === "google-sheets" && response.status === 400)
-  )
+  if (!response.ok && !(connectorKey !== "slack" && response.status === 400))
     throw new Error(`${connectorKey} rejected token revocation`);
   if (connectorKey === "slack") {
     const body = (await response.json().catch(() => ({}))) as Record<

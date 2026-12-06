@@ -1,4 +1,5 @@
 "use client";
+import { actionEvent } from "@repo/connectors/catalog";
 import { useEffect, useRef, useState } from "react";
 import { api, getErrorMessage } from "../lib/api";
 import type { WizardRecord } from "../lib/step-wizard";
@@ -108,7 +109,9 @@ export function ActionStepTest({
         </pre>
       </details>
       <div className="rounded-lg border border-warning-border bg-warning-soft p-3 text-xs leading-5 text-warning">
-        {effects[actionId] || "Runs this action using your selected test data."}
+        {actionEvent(actionId, metadata)?.effect ||
+          effects[actionId] ||
+          "Runs this action using your selected test data."}
       </div>
       <label className="flex items-start gap-2 text-xs leading-5">
         <input

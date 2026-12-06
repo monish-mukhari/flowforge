@@ -14,9 +14,9 @@ function ConnectionsPageContent() {
   const [connections, setConnections] = useState<AppConnection[]>([]);
   const [catalog, setCatalog] = useState<AppOption[]>([]);
   const [mode, setMode] = useState<"email" | "http" | null>(null);
-  const [oauthMode, setOauthMode] = useState<"slack" | "google-sheets" | null>(
-    null,
-  );
+  const [oauthMode, setOauthMode] = useState<
+    "slack" | "google-sheets" | "gmail" | null
+  >(null);
   const [form, setForm] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
@@ -41,7 +41,7 @@ function ConnectionsPageContent() {
   }, []);
 
   async function connectOAuth(
-    provider: "slack" | "google-sheets",
+    provider: "slack" | "google-sheets" | "gmail",
     credentials?: { clientId: string; clientSecret: string },
   ) {
     setBusy(provider);
@@ -159,7 +159,9 @@ function ConnectionsPageContent() {
         <section className="mt-7 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {catalog
             .filter((item) =>
-              ["email", "http", "slack", "google-sheets"].includes(item.id),
+              ["email", "http", "slack", "google-sheets", "gmail"].includes(
+                item.id,
+              ),
             )
             .map((connector) => (
               <div
@@ -183,10 +185,10 @@ function ConnectionsPageContent() {
                     connector.oauthProvider
                       ? connector.oauthConfigured
                         ? void connectOAuth(
-                            connector.id as "slack" | "google-sheets",
+                            connector.id as "slack" | "google-sheets" | "gmail",
                           )
                         : setOauthMode(
-                            connector.id as "slack" | "google-sheets",
+                            connector.id as "slack" | "google-sheets" | "gmail",
                           )
                       : setMode(connector.id as "email" | "http")
                   }
@@ -202,7 +204,9 @@ function ConnectionsPageContent() {
                   <button
                     type="button"
                     onClick={() =>
-                      setOauthMode(connector.id as "slack" | "google-sheets")
+                      setOauthMode(
+                        connector.id as "slack" | "google-sheets" | "gmail",
+                      )
                     }
                     className="mt-2 w-full text-xs font-medium text-accent-ink hover:underline"
                   >
@@ -363,14 +367,19 @@ function OAuthConnection({
   close,
   connect,
 }: {
-  provider: "slack" | "google-sheets";
+  provider: "slack" | "google-sheets" | "gmail";
   busy: boolean;
   close: () => void;
   connect: (credentials: { clientId: string; clientSecret: string }) => void;
 }) {
   const [clientId, setClientId] = useState("");
   const [clientSecret, setClientSecret] = useState("");
-  const name = provider === "slack" ? "Slack" : "Google Sheets";
+  const name =
+    provider === "slack"
+      ? "Slack"
+      : provider === "gmail"
+        ? "Gmail"
+        : "Google Sheets";
   const callbackPath = `/api/v1/connections/oauth/${provider}/callback`;
   const [callbackUrl, setCallbackUrl] = useState(callbackPath);
 

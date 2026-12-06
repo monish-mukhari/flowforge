@@ -150,6 +150,9 @@ services:
     command: ["npm", "run", "start", "--workspace=sweeper"]
     environment:
       <<: *database-env
+      CONNECTION_ENCRYPTION_KEY: ${CONNECTION_ENCRYPTION_KEY:-local-connection-encryption-key-change-me}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
       KAFKA_BROKERS: kafka:9092
       SWEEP_INTERVAL_MS: 3000
       METRICS_PORT: 3004

@@ -29,7 +29,9 @@
     "nodemailer": "^10.0.9",
     "pino": "^10.3.1",
     "pino-http": "^11.0.0",
-    "zod": "^3.23.8"
+    "zod": "^3.23.8",
+    "@repo/workflow": "*",
+    "@repo/connectors": "*"
   },
   "devDependencies": {
     "@types/cookie-parser": "^1.4.10",

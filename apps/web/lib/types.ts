@@ -70,6 +70,18 @@ export type Zap = {
     type: AppOption;
   } | null;
   _count?: { versions: number };
+  connectorStates?: Array<{
+    versionId: string;
+    version: { version: number };
+    lastError: string | null;
+    updatedAt: string;
+  }>;
+  gmailStates?: Array<{
+    versionId: string;
+    version: { version: number };
+    lastError: string | null;
+    updatedAt: string;
+  }>;
   organizationId?: string | null;
   accessRole?: "OWNER" | "ADMIN" | "EDITOR" | "VIEWER";
   organization?: { id: string; name: string } | null;

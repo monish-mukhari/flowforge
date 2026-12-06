@@ -1,0 +1,346 @@
+import express from "express";
+import request from "supertest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const db = vi.hoisted(() => ({
+  appConnection: {
+    findFirst: vi.fn(),
+    findUniqueOrThrow: vi.fn(),
+    updateMany: vi.fn(),
+    update: vi.fn(),
+    create: vi.fn(),
+  },
+  oAuthState: {
+    findFirst: vi.fn(),
+    findUnique: vi.fn(),
+    updateMany: vi.fn(),
+    update: vi.fn(),
+    deleteMany: vi.fn(),
+    create: vi.fn(),
+  },
+  zap: { findMany: vi.fn(), count: vi.fn() },
+  $transaction: vi.fn(),
+  $queryRaw: vi.fn(),
+}));
+vi.mock("@repo/db/client", () => ({ default: db }));
+vi.mock("../src/middleware", () => ({
+  authMiddleware: (req: any, _res: any, next: () => void) => {
+    req.userId = 7;
+    next();
+  },
+}));
+vi.mock("@repo/db/connection-crypto", () => ({
+  encryptConnectionCredentials: (v: unknown) => JSON.stringify(v),
+  decryptConnectionCredentials: (v: string) => JSON.parse(v),
+}));
+vi.mock("@repo/db/connection-oauth", () => ({
+  getConnectionAccessToken: vi.fn().mockResolvedValue("server-token"),
+  isRevokedOAuthError: vi.fn(),
+  revokeProviderAccess: vi.fn(),
+  ConnectionTokenError: class extends Error {},
+}));
+vi.mock("../src/config", () => ({
+  config: {
+    APP_PUBLIC_URL: "http://localhost:3000",
+    LOG_LEVEL: "silent",
+    GOOGLE_CLIENT_ID: "google-client",
+    GOOGLE_CLIENT_SECRET: "google-secret",
+    SLACK_CLIENT_ID: "client",
+    SLACK_CLIENT_SECRET: "secret",
+  },
+}));
+import { connectionRouter } from "../src/router/connection";
+import {
+  ConnectionTokenError,
+  getConnectionAccessToken,
+} from "@repo/db/connection-oauth";
+import { errorHandler } from "../src/errors";
+const app = express();
+app.use(express.json());
+app.use("/connections", connectionRouter);
+app.use(errorHandler);
+const id = "00000000-0000-4000-8000-000000000001";
+const flowId = "00000000-0000-4000-8000-000000000002";
+const account = {
+  id,
+  userId: 7,
+  connectorKey: "slack",
+  externalAccountId: "T1",
+  name: "Support",
+  encryptedCredentials: JSON.stringify({
+    accessToken: "old",
+    refreshToken: "keep-refresh",
+  }),
+};
+const state = () => ({
+  id: flowId,
+  userId: 7,
+  connectorKey: "slack",
+  popup: true,
+  reconnectConnectionId: id,
+  expiresAt: new Date(Date.now() + 60000),
+  consumedAt: null,
+  encryptedClientCredentials: null,
+});
+beforeEach(() => {
+  vi.clearAllMocks();
+  db.$transaction.mockImplementation(async (callback) => callback(db));
+  db.appConnection.findFirst.mockResolvedValue(account);
+  db.oAuthState.findUnique.mockResolvedValue(state());
+  db.oAuthState.updateMany.mockResolvedValue({ count: 1 });
+  db.appConnection.update.mockResolvedValue(account);
+});
+afterEach(() => vi.unstubAllGlobals());
+
+describe("inline account authorization", () => {
+  it("starts Gmail with a separate read-only grant, PKCE, and its own callback", async () => {
+    db.oAuthState.create.mockResolvedValue({ id: flowId });
+    const result = await request(app)
+      .post("/connections/oauth/gmail/start")
+      .send({ popup: true });
+    expect(result.status).toBe(200);
+    const url = new URL(result.body.authorizationUrl);
+    expect(url.origin).toBe("https://accounts.google.com");
+    expect(url.searchParams.get("scope")).toBe(
+      "openid email https://www.googleapis.com/auth/gmail.readonly",
+    );
+    expect(url.searchParams.get("redirect_uri")).toContain(
+      "/oauth/gmail/callback",
+    );
+    expect(url.searchParams.get("code_challenge_method")).toBe("S256");
+    expect(
+      db.oAuthState.create.mock.calls[0]![0].data.codeVerifier,
+    ).toBeTruthy();
+  });
+  it("requests Gmail write access explicitly and preserves a write grant on reconnect", async () => {
+    db.oAuthState.create.mockResolvedValue({ id: flowId });
+    const write = await request(app)
+      .post("/connections/oauth/gmail/start")
+      .send({
+        popup: true,
+        requiredScopes: ["https://www.googleapis.com/auth/gmail.modify"],
+      });
+    expect(new URL(write.body.authorizationUrl).searchParams.get("scope")).toBe(
+      "openid email https://www.googleapis.com/auth/gmail.modify",
+    );
+    db.appConnection.findFirst.mockResolvedValue({
+      ...account,
+      connectorKey: "gmail",
+      scopes: ["https://www.googleapis.com/auth/gmail.modify"],
+    });
+    const reconnect = await request(app)
+      .post("/connections/oauth/gmail/start")
+      .send({ popup: true, reconnectConnectionId: id });
+    expect(
+      new URL(reconnect.body.authorizationUrl).searchParams.get("scope"),
+    ).toContain("gmail.modify");
+  });
+  it("requests the Slack reaction permissions selected by the event", async () => {
+    db.oAuthState.create.mockResolvedValue({ id: flowId });
+    const result = await request(app)
+      .post("/connections/oauth/slack/start")
+      .send({
+        popup: true,
+        requiredScopes: ["reactions:write", "emoji:read", "channels:history"],
+      });
+    expect(
+      new URL(result.body.authorizationUrl).searchParams.get("scope"),
+    ).toContain("reactions:write");
+    expect(
+      new URL(result.body.authorizationUrl).searchParams.get("scope"),
+    ).toContain("channels:history");
+  });
+  it("uses the Gmail callback when exchanging a Google code and preserves the account identity", async () => {
+    db.oAuthState.findUnique.mockResolvedValue({
+      ...state(),
+      connectorKey: "gmail",
+      codeVerifier: "pkce",
+    });
+    db.appConnection.findFirst.mockResolvedValue({
+      ...account,
+      connectorKey: "gmail",
+      externalAccountId: "google-sub",
+    });
+    const fetcher = vi
+      .fn()
+      .mockResolvedValueOnce(
+        Response.json({
+          access_token: "google-token",
+          scope: "openid email https://www.googleapis.com/auth/gmail.readonly",
+        }),
+      )
+      .mockResolvedValueOnce(
+        Response.json({ sub: "google-sub", email: "fixture@example.invalid" }),
+      );
+    vi.stubGlobal("fetch", fetcher);
+    const result = await request(app).get(
+      `/connections/oauth/gmail/callback?state=${"x".repeat(32)}&code=code`,
+    );
+    expect(result.status).toBe(302);
+    expect(result.headers.location).toContain("success=true");
+    expect(fetcher.mock.calls[0]![1].body.get("redirect_uri")).toContain(
+      "/oauth/gmail/callback",
+    );
+    expect(fetcher.mock.calls[0]![1].body.get("code_verifier")).toBe("pkce");
+    expect(db.appConnection.update.mock.calls[0]![0].where.id).toBe(id);
+  });
+
+  it("checks ownership before renaming and never returns credentials", async () => {
+    db.appConnection.updateMany.mockResolvedValue({ count: 0 });
+    expect(
+      (await request(app).patch(`/connections/${id}`).send({ name: "New" }))
+        .status,
+    ).toBe(404);
+    expect(db.appConnection.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id, userId: 7 } }),
+    );
+    db.appConnection.updateMany.mockResolvedValue({ count: 1 });
+    db.appConnection.findUniqueOrThrow.mockResolvedValue(account);
+    const result = await request(app)
+      .patch(`/connections/${id}`)
+      .send({ name: "New" });
+    expect(result.status).toBe(200);
+    expect(result.body.connection.encryptedCredentials).toBeUndefined();
+  });
+  it("denies inaccessible account options before calling the provider", async () => {
+    db.appConnection.findFirst.mockResolvedValue(null);
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
+    expect(
+      (await request(app).get(`/connections/${id}/options?resource=channels`))
+        .status,
+    ).toBe(404);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+  it("asks the user to reconnect when the stored grant is no longer usable", async () => {
+    vi.mocked(getConnectionAccessToken).mockRejectedValueOnce(
+      new ConnectionTokenError("Revoked", "TOKEN_REVOKED", true),
+    );
+    const result = await request(app).get(
+      `/connections/${id}/options?resource=channels`,
+    );
+    expect(result.status).toBe(400);
+    expect(result.body.error.code).toBe("CONNECTION_RECONNECT_REQUIRED");
+  });
+  it("filters workflow usage by the current user's access", async () => {
+    db.zap.findMany.mockResolvedValue([]);
+    db.zap.count.mockResolvedValue(0);
+    expect(
+      (await request(app).get(`/connections/${id}/workflows`)).status,
+    ).toBe(200);
+    const where = db.zap.findMany.mock.calls[0]![0].where;
+    expect(where.OR).toEqual([
+      { userId: 7 },
+      { organization: { members: { some: { userId: 7 } } } },
+    ]);
+    expect(where.AND[0].OR[0].actions.some.metadata.equals).toBe(id);
+    expect(where.AND[0].OR[1].trigger.metadata.equals).toBe(id);
+  });
+  it("keeps flow results private to the initiating user and removes sensitive state", async () => {
+    db.oAuthState.findFirst.mockResolvedValue({
+      ...state(),
+      completedAt: new Date(),
+      resultConnectionId: id,
+      resultError: null,
+      codeVerifier: "secret",
+    });
+    const result = await request(app).get(
+      `/connections/oauth/result/${flowId}`,
+    );
+    expect(result.body).toEqual({
+      complete: true,
+      connectionId: id,
+      error: null,
+    });
+    expect(db.oAuthState.findFirst.mock.calls[0]![0].where.userId).toBe(7);
+    expect(result.headers["cache-control"]).toBe("no-store");
+  });
+  it("refuses reconnecting someone else's connection", async () => {
+    db.appConnection.findFirst.mockResolvedValue(null);
+    expect(
+      (
+        await request(app)
+          .post("/connections/oauth/slack/start")
+          .send({ popup: true, reconnectConnectionId: id })
+      ).status,
+    ).toBe(404);
+    expect(db.oAuthState.create).not.toHaveBeenCalled();
+  });
+  it("reconnects the same account in place, preserving its name and refresh token", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            ok: true,
+            access_token: "new-token",
+            team: { id: "T1", name: "Workspace" },
+            scope: "chat:write,channels:read",
+          }),
+        ),
+      ),
+    );
+    const result = await request(app).get(
+      `/connections/oauth/slack/callback?state=${"x".repeat(32)}&code=code`,
+    );
+    expect(result.status).toBe(302);
+    expect(result.headers.location).toContain(
+      "/connections/complete?success=true",
+    );
+    const update = db.appConnection.update.mock.calls[0]![0];
+    expect(update.where).toEqual({ id });
+    expect(update.data.name).toBeUndefined();
+    expect(JSON.parse(update.data.encryptedCredentials)).toMatchObject({
+      accessToken: "new-token",
+      refreshToken: "keep-refresh",
+    });
+    expect(db.appConnection.create).not.toHaveBeenCalled();
+    expect(db.oAuthState.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          resultConnectionId: id,
+          encryptedClientCredentials: null,
+          codeVerifier: null,
+        }),
+      }),
+    );
+  });
+  it("keeps the old connection unchanged if the user authorizes a different workspace", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            ok: true,
+            access_token: "wrong-token",
+            team: { id: "T2", name: "Other" },
+          }),
+        ),
+      ),
+    );
+    const result = await request(app).get(
+      `/connections/oauth/slack/callback?state=${"x".repeat(32)}&code=code`,
+    );
+    expect(result.headers.location).toContain("error=oauth_exchange_failed");
+    expect(db.appConnection.update).not.toHaveBeenCalled();
+    expect(db.appConnection.create).not.toHaveBeenCalled();
+  });
+  it("does not exchange a reused or denied OAuth authorization", async () => {
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
+    db.oAuthState.updateMany.mockResolvedValue({ count: 0 });
+    expect(
+      (
+        await request(app).get(
+          `/connections/oauth/slack/callback?state=${"x".repeat(32)}&code=code`,
+        )
+      ).status,
+    ).toBe(400);
+    db.oAuthState.updateMany.mockResolvedValue({ count: 1 });
+    const denied = await request(app).get(
+      `/connections/oauth/slack/callback?state=${"x".repeat(32)}&error=access_denied`,
+    );
+    expect(denied.headers.location).toContain("error=authorization_denied");
+    expect(fetch).not.toHaveBeenCalled();
+  });
+});

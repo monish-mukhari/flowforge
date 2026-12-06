@@ -1,3 +1,6 @@
+import { oauthService } from "@repo/connectors/credentials";
+import { googleOAuth } from "@repo/connectors/providers/google/oauth";
+import { ACTION_CATALOG } from "@repo/connectors/catalog";
 import { createHash, randomBytes } from "node:crypto";
 import { Router } from "express";
 import nodemailer from "nodemailer";
@@ -23,6 +26,10 @@ import {
   publicConnectorContract,
 } from "../connectors/registry";
 import { logger } from "../logger";
+import {
+  connectionOptions,
+  connectionOptionsQuery,
+} from "../connection-options";
 
 const router = Router();
 const idSchema = z.object({ connectionId: z.string().uuid() });
@@ -67,7 +74,7 @@ const createSchema = z.discriminatedUnion("connectorKey", [
   }),
 ]);
 const providerSchema = z.object({
-  provider: z.enum(["slack", "google-sheets"]),
+  provider: z.enum(["slack", "google-sheets", "gmail"]),
 });
 const callbackSchema = z.object({
   state: z.string().min(32),
@@ -78,6 +85,21 @@ const oauthStartSchema = z
   .object({
     clientId: z.string().trim().min(1).max(1000).optional(),
     clientSecret: z.string().trim().min(1).max(4000).optional(),
+    popup: z.boolean().default(false),
+    requiredScopes: z
+      .array(z.string())
+      .max(20)
+      .default([])
+      .refine(
+        (values) =>
+          values.every((value) =>
+            Object.values(ACTION_CATALOG)
+              .flatMap((events) => events.flatMap((event) => event.scopes))
+              .includes(value),
+          ),
+        "Unsupported permission request",
+      ),
+    reconnectConnectionId: z.string().uuid().optional(),
   })
   .refine((value) => Boolean(value.clientId) === Boolean(value.clientSecret), {
     message: "Client ID and client secret must be provided together",
@@ -102,6 +124,7 @@ function publicConnection<T extends { encryptedCredentials: string }>(
 
 async function exchangeSlack(code: string, client: OAuthClient) {
   const response = await fetch("https://slack.com/api/oauth.v2.access", {
+    signal: AbortSignal.timeout(10000),
     method: "POST",
     headers: {
       authorization: `Basic ${Buffer.from(`${client.clientId}:${client.clientSecret}`).toString("base64")}`,
@@ -139,15 +162,17 @@ async function exchangeGoogle(
   code: string,
   codeVerifier: string,
   client: OAuthClient,
+  provider: "google-sheets" | "gmail",
 ) {
-  const response = await fetch("https://oauth2.googleapis.com/token", {
+  const response = await fetch(googleOAuth.tokenUrl, {
+    signal: AbortSignal.timeout(10000),
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({
       code,
       client_id: client.clientId,
       client_secret: client.clientSecret,
-      redirect_uri: callbackUrl("google-sheets"),
+      redirect_uri: callbackUrl(provider),
       grant_type: "authorization_code",
       code_verifier: codeVerifier,
     }),
@@ -159,9 +184,27 @@ async function exchangeGoogle(
       "OAUTH_EXCHANGE_FAILED",
       "Google rejected the authorization code",
     );
+  if (
+    provider === "gmail" &&
+    !String(body.scope ?? "")
+      .split(" ")
+      .some((scope) =>
+        [
+          "https://www.googleapis.com/auth/gmail.readonly",
+          "https://www.googleapis.com/auth/gmail.modify",
+          "https://mail.google.com/",
+        ].includes(scope),
+      )
+  )
+    throw new HttpError(
+      400,
+      "GMAIL_PERMISSION_REQUIRED",
+      "Grant read access to Gmail to connect this account.",
+    );
   const profileResponse = await fetch(
-    "https://www.googleapis.com/oauth2/v3/userinfo",
+    googleOAuth.userInfoUrl,
     {
+      signal: AbortSignal.timeout(10000),
       headers: { authorization: `Bearer ${body.access_token}` },
     },
   );
@@ -230,7 +273,10 @@ async function testConnection(connection: {
       throw new Error(`Jona key check failed (HTTP ${response.status})`);
     return;
   }
-  const connectorKey = connection.connectorKey as "slack" | "google-sheets";
+  const connectorKey = connection.connectorKey as
+    | "slack"
+    | "google-sheets"
+    | "gmail";
   const accessToken = await getConnectionAccessToken({
     connectionId: connection.id,
     connectorKey,
@@ -254,10 +300,7 @@ async function testConnection(connection: {
         : {}),
     },
   });
-  const target =
-    connection.connectorKey === "slack"
-      ? "https://slack.com/api/auth.test"
-      : "https://www.googleapis.com/oauth2/v3/userinfo";
+  const target = oauthService(connection.connectorKey)!.testUrl;
   const response = await fetch(target, {
     headers: { authorization: `Bearer ${accessToken}` },
   });
@@ -283,7 +326,7 @@ router.get(
         oauthConfigured:
           connector.oauthProvider === "slack"
             ? Boolean(config.SLACK_CLIENT_ID && config.SLACK_CLIENT_SECRET)
-            : connector.oauthProvider === "google-sheets"
+            : ["google-sheets", "gmail"].includes(connector.oauthProvider ?? "")
               ? Boolean(config.GOOGLE_CLIENT_ID && config.GOOGLE_CLIENT_SECRET)
               : undefined,
       })),
@@ -310,6 +353,167 @@ router.get(
         ...publicConnection(connection),
         owned: connection.userId === req.userId!,
       })),
+    });
+  }),
+);
+
+router.patch(
+  "/:connectionId",
+  authMiddleware,
+  asyncRoute(async (req, res) => {
+    const { connectionId } = idSchema.parse(req.params);
+    const { name } = z
+      .object({ name: z.string().trim().min(1).max(120) })
+      .strict()
+      .parse(req.body);
+    const updated = await prisma.appConnection.updateMany({
+      where: { id: connectionId, userId: req.userId! },
+      data: { name },
+    });
+    if (!updated.count)
+      throw new HttpError(404, "CONNECTION_NOT_FOUND", "Connection not found");
+    res.json({
+      connection: publicConnection(
+        await prisma.appConnection.findUniqueOrThrow({
+          where: { id: connectionId },
+        }),
+      ),
+    });
+  }),
+);
+
+router.get(
+  "/:connectionId/workflows",
+  authMiddleware,
+  asyncRoute(async (req, res) => {
+    const { connectionId } = idSchema.parse(req.params);
+    const connection = await prisma.appConnection.findFirst({
+      where: {
+        id: connectionId,
+        OR: [
+          { userId: req.userId! },
+          { organization: { members: { some: { userId: req.userId! } } } },
+        ],
+      },
+    });
+    if (!connection)
+      throw new HttpError(404, "CONNECTION_NOT_FOUND", "Connection not found");
+    const where: Prisma.ZapWhereInput = {
+      OR: [
+        { userId: req.userId! },
+        { organization: { members: { some: { userId: req.userId! } } } },
+      ],
+      AND: [
+        {
+          OR: [
+            {
+              actions: {
+                some: {
+                  metadata: { path: ["connectionId"], equals: connectionId },
+                },
+              },
+            },
+            {
+              trigger: {
+                metadata: { path: ["connectionId"], equals: connectionId },
+              },
+            },
+          ],
+        },
+      ],
+    };
+    const [workflows, count] = await Promise.all([
+      prisma.zap.findMany({
+        where,
+        select: { id: true, name: true, status: true },
+        take: 100,
+        orderBy: { updatedAt: "desc" },
+      }),
+      prisma.zap.count({ where }),
+    ]);
+    res.setHeader("Cache-Control", "no-store");
+    res.json({ workflows, count });
+  }),
+);
+
+router.get(
+  "/:connectionId/options",
+  authMiddleware,
+  asyncRoute(async (req, res) => {
+    const { connectionId } = idSchema.parse(req.params);
+    const query = connectionOptionsQuery.parse(req.query);
+    const connection = await prisma.appConnection.findFirst({
+      where: {
+        id: connectionId,
+        status: { not: "REVOKED" },
+        OR: [
+          { userId: req.userId! },
+          { organization: { members: { some: { userId: req.userId! } } } },
+        ],
+      },
+    });
+    if (!connection)
+      throw new HttpError(
+        404,
+        "CONNECTION_NOT_FOUND",
+        "Active connection not found",
+      );
+    if (
+      connection.connectorKey !== "slack" &&
+      connection.connectorKey !== "google-sheets" &&
+      connection.connectorKey !== "gmail"
+    )
+      throw new HttpError(
+        400,
+        "INVALID_RESOURCE",
+        "This app does not have account options",
+      );
+    let accessToken: string;
+    try {
+      accessToken = await getConnectionAccessToken({
+        connectionId,
+        connectorKey: connection.connectorKey,
+      });
+    } catch (error) {
+      if (error instanceof ConnectionTokenError)
+        throw new HttpError(
+          400,
+          "CONNECTION_RECONNECT_REQUIRED",
+          "Reconnect this account in Setup, then refresh the options.",
+        );
+      throw error;
+    }
+    res.setHeader("Cache-Control", "no-store");
+    res.json(
+      await connectionOptions(connection.connectorKey, accessToken, query),
+    );
+  }),
+);
+
+router.get(
+  "/oauth/result/:flowId",
+  authMiddleware,
+  asyncRoute(async (req, res) => {
+    const flowId = z.string().uuid().parse(req.params.flowId);
+    const state = await prisma.oAuthState.findFirst({
+      where: {
+        id: flowId,
+        userId: req.userId!,
+        popup: true,
+        expiresAt: { gt: new Date() },
+      },
+    });
+    if (!state)
+      throw new HttpError(
+        404,
+        "OAUTH_FLOW_EXPIRED",
+        "Sign-in expired. Please try connecting again.",
+      );
+    res.setHeader("Cache-Control", "no-store");
+    res.json({
+      complete: Boolean(state.completedAt),
+      connectionId: state.resultConnectionId,
+      error: state.resultError,
     });
   }),
 );
@@ -427,10 +631,10 @@ router.delete(
     });
     if (!connection)
       throw new HttpError(404, "CONNECTION_NOT_FOUND", "Connection not found");
-    if (["slack", "google-sheets"].includes(connection.connectorKey))
+    if (["slack", "google-sheets", "gmail"].includes(connection.connectorKey))
       try {
         await revokeProviderAccess(
-          connection.connectorKey as "slack" | "google-sheets",
+          connection.connectorKey as "slack" | "google-sheets" | "gmail",
           connection.encryptedCredentials,
         );
       } catch (error) {
@@ -450,6 +654,22 @@ router.post(
   asyncRoute(async (req, res) => {
     const { provider } = providerSchema.parse(req.params);
     const suppliedClient = oauthStartSchema.parse(req.body);
+    let reconnectConnection;
+    if (suppliedClient.reconnectConnectionId) {
+      reconnectConnection = await prisma.appConnection.findFirst({
+        where: {
+          id: suppliedClient.reconnectConnectionId,
+          userId: req.userId!,
+          connectorKey: provider,
+        },
+      });
+      if (!reconnectConnection)
+        throw new HttpError(
+          404,
+          "CONNECTION_NOT_FOUND",
+          "Connection not found",
+        );
+    }
     const definition = connectorContract(provider);
     if (!definition?.oauthProvider)
       throw new HttpError(
@@ -471,31 +691,44 @@ router.post(
               clientSecret: config.GOOGLE_CLIENT_SECRET,
             }
           : undefined;
+    const savedCredentials = reconnectConnection
+      ? decryptConnectionCredentials(reconnectConnection.encryptedCredentials)
+      : undefined;
+    const savedClient =
+      typeof savedCredentials?.oauthClientId === "string" &&
+      typeof savedCredentials?.oauthClientSecret === "string"
+        ? {
+            clientId: savedCredentials.oauthClientId,
+            clientSecret: savedCredentials.oauthClientSecret,
+          }
+        : undefined;
     const customClient =
       suppliedClient.clientId && suppliedClient.clientSecret
         ? {
             clientId: suppliedClient.clientId,
             clientSecret: suppliedClient.clientSecret,
           }
-        : undefined;
+        : savedClient;
     const oauthClient = customClient ?? configuredClient;
     if (!oauthClient)
       throw new HttpError(
         503,
         "OAUTH_NOT_CONFIGURED",
-        `${provider === "slack" ? "Slack" : "Google"} OAuth needs a client ID and client secret`,
+        `${provider === "slack" ? "Slack" : "Google"} sign-in is not available yet. Ask your FlowForge administrator to enable it.`,
       );
     const state = randomBytes(32).toString("base64url");
     const verifier = randomBytes(48).toString("base64url");
     await prisma.oAuthState.deleteMany({
       where: { expiresAt: { lte: new Date() } },
     });
-    await prisma.oAuthState.create({
+    const flow = await prisma.oAuthState.create({
       data: {
         userId: req.userId!,
         connectorKey: provider,
         tokenHash: hashState(state),
-        codeVerifier: provider === "google-sheets" ? verifier : null,
+        popup: suppliedClient.popup,
+        reconnectConnectionId: suppliedClient.reconnectConnectionId,
+        codeVerifier: provider !== "slack" ? verifier : null,
         encryptedClientCredentials: customClient
           ? encryptConnectionCredentials(customClient)
           : null,
@@ -504,25 +737,23 @@ router.post(
     });
     let authorizationUrl: URL;
     if (provider === "slack") {
-      authorizationUrl = new URL("https://slack.com/oauth/v2/authorize");
+      authorizationUrl = new URL(oauthService(provider)!.authorizationUrl);
       authorizationUrl.search = new URLSearchParams({
         client_id: oauthClient.clientId,
-        scope: "chat:write",
+        scope: oauthService(provider)!.scopes(suppliedClient.requiredScopes,z.array(z.string()).catch([]).parse(reconnectConnection?.scopes)).filter(value=>!value.startsWith("https:")).join(","),
         redirect_uri: callbackUrl(provider),
         state,
       }).toString();
     } else {
-      authorizationUrl = new URL(
-        "https://accounts.google.com/o/oauth2/v2/auth",
-      );
+      authorizationUrl = new URL(oauthService(provider)!.authorizationUrl);
       authorizationUrl.search = new URLSearchParams({
         client_id: oauthClient.clientId,
         redirect_uri: callbackUrl(provider),
         response_type: "code",
         access_type: "offline",
         prompt: "consent",
-        include_granted_scopes: "true",
-        scope: "openid email https://www.googleapis.com/auth/spreadsheets",
+        include_granted_scopes: provider === "gmail" ? "false" : "true",
+        scope:oauthService(provider)!.scopes(suppliedClient.requiredScopes,z.array(z.string()).catch([]).parse(reconnectConnection?.scopes)).join(" "),
         state,
         code_challenge_method: "S256",
         code_challenge: createHash("sha256")
@@ -530,7 +761,10 @@ router.post(
           .digest("base64url"),
       }).toString();
     }
-    res.json({ authorizationUrl: authorizationUrl.toString() });
+    res.json({
+      authorizationUrl: authorizationUrl.toString(),
+      flowId: flow.id,
+    });
   }),
 );
 
@@ -545,18 +779,43 @@ router.get(
     if (
       !state ||
       state.connectorKey !== provider ||
-      state.expiresAt <= new Date()
+      state.expiresAt <= new Date() ||
+      state.consumedAt
     )
       throw new HttpError(
         400,
         "INVALID_OAUTH_STATE",
         "OAuth state is invalid or expired",
       );
-    await prisma.oAuthState.delete({ where: { id: state.id } });
-    if (query.error || !query.code)
-      return res.redirect(
-        `${config.APP_PUBLIC_URL}/connections?error=${encodeURIComponent(query.error ?? "authorization_denied")}`,
+    const consumed = await prisma.oAuthState.updateMany({
+      where: { id: state.id, consumedAt: null },
+      data: { consumedAt: new Date() },
+    });
+    if (!consumed.count)
+      throw new HttpError(
+        400,
+        "INVALID_OAUTH_STATE",
+        "Sign-in has already been processed",
       );
+    async function finish(connectionId?: string, error?: string) {
+      await prisma.oAuthState.update({
+        where: { id: state!.id },
+        data: {
+          completedAt: new Date(),
+          resultConnectionId: connectionId ?? null,
+          resultError: error ?? null,
+          encryptedClientCredentials: null,
+          codeVerifier: null,
+        },
+      });
+      return res.redirect(
+        state!.popup
+          ? `${config.APP_PUBLIC_URL}/connections/complete?${error ? "error=" + encodeURIComponent(error) : "success=true"}`
+          : `${config.APP_PUBLIC_URL}/connections?${error ? "error=" + encodeURIComponent(error) : "connected=" + provider}`,
+      );
+    }
+    if (query.error || !query.code)
+      return finish(undefined, "authorization_denied");
     try {
       const customClient = state.encryptedClientCredentials
         ? (decryptConnectionCredentials(
@@ -587,14 +846,35 @@ router.get(
               query.code,
               state.codeVerifier ?? "",
               oauthClient,
+              provider,
             );
-      await prisma.appConnection.create({
-        data: {
-          userId: state.userId,
-          connectorKey: provider,
-          name: exchanged.externalAccountName,
+      if (!exchanged.externalAccountId)
+        throw new Error("Provider did not return an account identity");
+      const connection = await prisma.$transaction(async (tx) => {
+        let existing;
+        if (state.reconnectConnectionId) {
+          await tx.$queryRaw`SELECT "id" FROM "AppConnection" WHERE "id" = ${state.reconnectConnectionId} FOR UPDATE`;
+          existing = await tx.appConnection.findFirst({
+            where: {
+              id: state.reconnectConnectionId,
+              userId: state.userId,
+              connectorKey: provider,
+            },
+          });
+          if (
+            !existing ||
+            existing.externalAccountId !== exchanged.externalAccountId
+          )
+            throw new Error("Reconnect must use the original account");
+        }
+        const oldCredentials = existing
+          ? decryptConnectionCredentials(existing.encryptedCredentials)
+          : {};
+        const data = {
           encryptedCredentials: encryptConnectionCredentials({
             ...exchanged.credentials,
+            refreshToken:
+              exchanged.credentials.refreshToken ?? oldCredentials.refreshToken,
             ...(customClient
               ? {
                   oauthClientId: customClient.clientId,
@@ -606,17 +886,25 @@ router.get(
           externalAccountName: exchanged.externalAccountName,
           scopes: exchanged.scopes as Prisma.InputJsonValue,
           expiresAt: exchanged.expiresAt,
-        },
+          status: "ACTIVE" as const,
+          lastError: null,
+        };
+        return existing
+          ? tx.appConnection.update({ where: { id: existing.id }, data })
+          : tx.appConnection.create({
+              data: {
+                ...data,
+                userId: state.userId,
+                connectorKey: provider,
+                name: exchanged.externalAccountName,
+              },
+            });
       });
+      return finish(connection.id);
     } catch (error) {
       logger.warn({ err: error, provider }, "OAuth callback failed");
-      return res.redirect(
-        `${config.APP_PUBLIC_URL}/connections?error=oauth_exchange_failed`,
-      );
+      return finish(undefined, "oauth_exchange_failed");
     }
-    return res.redirect(
-      `${config.APP_PUBLIC_URL}/connections?connected=${provider}`,
-    );
   }),
 );
 

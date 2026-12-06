@@ -17,13 +17,17 @@
   "license": "ISC",
   "description": "",
   "dependencies": {
-    "@prisma/client": "6.19.3"
+    "@prisma/client": "6.19.3",
+    "@repo/connectors": "*"
   },
   "exports": {
     "./jona-credits": "./src/jona-credits.ts",
     "./client": "./src/index.ts",
     "./connection-crypto": "./src/connection-crypto.ts",
-    "./connection-oauth": "./src/connection-oauth.ts"
+    "./connection-oauth": "./src/connection-oauth.ts",
+    "./polling-auth": "./src/polling-auth.ts",
+    "./gmail-connection": "./src/gmail-connection.ts",
+    "./oauth-connection": "./src/oauth-connection.ts"
   },
   "devDependencies": {
     "@types/node": "^22.10.1",

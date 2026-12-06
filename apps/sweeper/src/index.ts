@@ -1,11 +1,16 @@
+import { runRegisteredTrigger } from "./connectors/registry";
+import { actionEvent } from "@repo/connectors/catalog";
 import prisma from "@repo/db/client";
+import { pollRecords } from "@repo/workflow/polling";
+import { triggerConfig } from "@repo/workflow/triggers";
+import { pollingAuthentication } from "@repo/db/polling-auth";
 import { settleJonaCredits } from "@repo/db/jona-credits";
 import type { Prisma } from "@prisma/client";
 import { createServer } from "node:http";
 import { Kafka } from "kafkajs";
 import pino from "pino";
 import { z } from "zod";
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 
 const config = z
   .object({
@@ -74,12 +79,21 @@ async function recoverExpiredLeases() {
       attemptCount: true,
       maxAttempts: true,
       actionType: true,
+      input: true,
     },
     take: 100,
   });
   for (const step of expired) {
     await prisma.$transaction(async (tx) => {
-      const retry = step.attemptCount < step.maxAttempts;
+      const event = actionEvent(
+        step.actionType,
+        (step.input ?? {}) as Record<string, unknown>,
+      );
+      const uncertainWrite = Boolean(event && !event.readOnly);
+      const retry = !uncertainWrite && step.attemptCount < step.maxAttempts;
+      const leaseError = uncertainWrite
+        ? "Worker lease expired; the external write outcome is unknown. Inspect the app before replaying."
+        : "Worker lease expired before completion";
       const recovered = await tx.zapRunStep.updateMany({
         where: { id: step.id, status: "RUNNING", leaseExpiresAt: { lt: now } },
         data: {
@@ -87,7 +101,7 @@ async function recoverExpiredLeases() {
           leaseOwner: null,
           leaseExpiresAt: null,
           nextAttemptAt: now,
-          lastError: "Worker lease expired before completion",
+          lastError: leaseError,
           ...(!retry ? { completedAt: now } : {}),
         },
       });
@@ -103,7 +117,7 @@ async function recoverExpiredLeases() {
         data: {
           status: "FAILED",
           errorCode: "WORKER_LEASE_EXPIRED",
-          errorMessage: "Worker lease expired before completion",
+          errorMessage: leaseError,
           completedAt: now,
         },
       });
@@ -111,7 +125,7 @@ async function recoverExpiredLeases() {
         where: { id: step.zapRunId },
         data: {
           status: retry ? "QUEUED" : "DEAD_LETTER",
-          lastError: "Worker lease expired before completion",
+          lastError: leaseError,
           ...(!retry ? { completedAt: now } : {}),
         },
       });
@@ -223,66 +237,84 @@ async function scheduleRuns() {
   });
   const now = Date.now();
   for (const zap of zaps) {
+    if (stopping) break;
     const trigger = zap.trigger;
-    if (!trigger || !["schedule", "polling"].includes(trigger.triggerId))
-      continue;
-    const metadata = (trigger.metadata ?? {}) as Record<string, unknown>;
-    const intervalSeconds = Math.max(
-      10,
-      Number(metadata.intervalSeconds ?? 60),
-    );
-    const slot = Math.floor(now / (intervalSeconds * 1000));
     const version = zap.versions.find(
       (item) => item.version === zap.publishedVersion,
     );
-    if (!version) continue;
-    if (trigger.triggerId === "schedule") {
-      await enqueueTriggeredRun(
-        zap,
-        version,
-        { trigger: { type: "schedule", firedAt: new Date().toISOString() } },
-        `schedule:${zap.id}:${slot}`,
-      );
-      continue;
-    }
-    const url = String(metadata.url ?? "");
-    if (!url) continue;
+    if (!trigger || !version) continue;
+    const snapshot = version.definition as {
+      trigger?: { availableTriggerId?: string; triggerMetadata?: unknown };
+    };
+    const triggerId = snapshot.trigger?.availableTriggerId;
+    if (await runRegisteredTrigger(triggerId, zap, version)) continue;
+    if (!triggerId || !["schedule", "polling"].includes(triggerId)) continue;
     try {
-      const parsed = new URL(url);
-      if (parsed.protocol !== "https:") continue;
-      const response = await fetch(parsed, {
-        method: String(metadata.method ?? "GET"),
-        headers: {
-          accept: "application/json",
-          ...(metadata.headers && typeof metadata.headers === "object"
-            ? (metadata.headers as Record<string, string>)
-            : {}),
-        },
-      });
-      const body = (await response.text()).slice(0, 64_000);
-      const hash = createHash("sha256").update(body).digest("hex");
-      if (hash === metadata.lastPollHash) continue;
-      await enqueueTriggeredRun(
-        zap,
-        version,
-        {
-          trigger: { type: "polling", url, status: response.status },
-          poll: { body },
-        },
-        `polling:${zap.id}:${hash}`,
+      const configuration = triggerConfig(
+        triggerId,
+        snapshot.trigger?.triggerMetadata ?? {},
       );
-      await prisma.trigger.update({
-        where: { id: trigger.id },
+      const intervalSeconds = Number(configuration.intervalSeconds ?? 60);
+      const slot = Math.floor(now / (intervalSeconds * 1000));
+      if (triggerId === "schedule") {
+        await enqueueTriggeredRun(
+          zap,
+          version,
+          { trigger: { type: "schedule", firedAt: new Date().toISOString() } },
+          `schedule:${zap.id}:${slot}`,
+        );
+        continue;
+      }
+      const metadata = (trigger.metadata ?? {}) as Record<string, unknown>;
+      if (
+        metadata.lastPollVersion === version.id &&
+        now - Date.parse(String(metadata.lastPolledAt ?? "")) <
+          intervalSeconds * 1000
+      )
+        continue;
+      const claimed = await prisma.trigger.updateMany({
+        where: {
+          id: trigger.id,
+          metadata: { equals: trigger.metadata as Prisma.InputJsonValue },
+        },
         data: {
           metadata: {
             ...metadata,
-            lastPollHash: hash,
-            lastPolledAt: new Date().toISOString(),
+            lastPolledAt: new Date(now).toISOString(),
+            lastPollVersion: version.id,
           } as Prisma.InputJsonValue,
         },
       });
+      if (!claimed.count) continue;
+      const authentication = await pollingAuthentication(
+        zap.userId,
+        configuration.connectionId,
+      );
+      const records = await pollRecords(configuration, authentication);
+      for (const { identity, record } of records)
+        await enqueueTriggeredRun(
+          zap,
+          version,
+          {
+            ...record,
+            trigger: {
+              type: "polling",
+              url: configuration.url,
+              firedAt: new Date().toISOString(),
+            },
+            poll: { body: JSON.stringify(record) },
+          },
+          `polling:${zap.id}:${version.id}:${identity}`,
+        );
     } catch (error) {
-      logger.warn({ zapId: zap.id, err: error }, "polling trigger failed");
+      // Configuration may contain credentials in legacy metadata; never log it.
+      logger.warn(
+        {
+          zapId: zap.id,
+          error: error instanceof Error ? error.name : "PollingError",
+        },
+        "trigger scheduling failed",
+      );
     }
   }
 }
@@ -307,8 +339,16 @@ async function main() {
   const healthServer = startHealthServer();
   logger.info("sweeper started");
   let sweepCount = 0;
+  let scheduling: Promise<void> | undefined;
   while (!stopping) {
-    await scheduleRuns();
+    // Provider reads can be slow. Keep outbox delivery and lease recovery
+    // responsive while one scheduling pass is in flight.
+    if (!scheduling)
+      scheduling = scheduleRuns()
+        .catch(() => logger.warn("trigger scheduling pass failed"))
+        .finally(() => {
+          scheduling = undefined;
+        });
     await recoverExpiredLeases();
     await publishAvailable(producer);
     lastSweepAt = new Date();
@@ -317,6 +357,7 @@ async function main() {
       setTimeout(resolve, config.SWEEP_INTERVAL_MS),
     );
   }
+  await scheduling;
   ready = false;
   healthServer.close();
   await producer.disconnect();

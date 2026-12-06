@@ -1,3 +1,8 @@
+import {
+  ACTION_CATALOG,
+  actionEvent,
+  missingScopes,
+} from "@repo/connectors/catalog";
 export type WizardStage = "setup" | "configure" | "test";
 export type WizardRecord = {
   stage?: WizardStage;
@@ -65,14 +70,35 @@ export const actionEvents: Record<string, string> = {
 export function actionSetupErrors(
   id: string | undefined,
   metadata: Record<string, string>,
-  connections: Array<{ id: string; connectorKey: string; status: string }>,
+  connections: Array<{
+    id: string;
+    connectorKey: string;
+    status: string;
+    scopes?: string[];
+  }>,
   wallet: unknown,
 ) {
   if (!id) return ["Choose an app and action event."];
   const errors: string[] = [];
+  if (ACTION_CATALOG[id]) {
+    const event = actionEvent(id, metadata);
+    if (!event) errors.push("Choose an action event.");
+    const account = connections.find(
+      (item) => item.id === metadata.connectionId && item.connectorKey === id,
+    );
+    if (
+      event &&
+      account?.status === "ACTIVE" &&
+      missingScopes(account.scopes ?? [], event.scopes).length
+    )
+      errors.push("Reconnect the account to grant this event's permissions.");
+  }
   if (id === "solana" && !wallet)
     errors.push("Create your Solana devnet wallet.");
-  if (["slack", "google-sheets"].includes(id) && !metadata.connectionId)
+  if (
+    ["slack", "google-sheets", "gmail"].includes(id) &&
+    !metadata.connectionId
+  )
     errors.push("Choose a connected account.");
   if (
     metadata.connectionId &&
@@ -81,7 +107,7 @@ export function actionSetupErrors(
       (item) =>
         item.id === metadata.connectionId &&
         item.connectorKey === id &&
-        item.status !== "REVOKED",
+        item.status === "ACTIVE",
     )
   )
     errors.push("Choose an available connection for this app.");

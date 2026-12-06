@@ -1,17 +1,27 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "./Icon";
 
-type Option = { value: string; label: string };
+type Option = {
+  value: string;
+  label: string;
+  description?: string;
+  kind?: string;
+  group?: string;
+};
 
 /** A themed single-select with keyboard navigation and a viewport-safe popup. */
 export function Select({
   label,
   value,
-  options,
+  options: allOptions,
   onChange,
+  searchable = false,
+  searchLabel = "Search events",
+  pairedChevron = false,
+  placeholder = "Select an option",
   className = "",
 }: {
   label: string;
@@ -19,8 +29,21 @@ export function Select({
   options: Option[];
   onChange: (value: string) => void;
   className?: string;
+  searchable?: boolean;
+  searchLabel?: string;
+  pairedChevron?: boolean;
+  placeholder?: string;
 }) {
   const id = useId();
+  const [query, setQuery] = useState("");
+  const input = useRef<HTMLInputElement>(null);
+  const options = allOptions.filter(
+    (option) =>
+      !searchable ||
+      `${option.label} ${option.description ?? ""}`
+        .toLowerCase()
+        .includes(query.toLowerCase()),
+  );
   const trigger = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const search = useRef({ text: "", time: 0 });
@@ -33,17 +56,24 @@ export function Select({
     width: 180,
     maxHeight: 260,
   });
-  const selected = options.findIndex((option) => option.value === value);
+  const selected = allOptions.findIndex((option) => option.value === value);
 
   function show(index = Math.max(0, selected)) {
     const rect = trigger.current?.getBoundingClientRect();
-    if (!rect || options.length === 0) return;
+    if (!rect || allOptions.length === 0) return;
+    setQuery("");
     anchor.current = { top: rect.top, left: rect.left };
-    const height = Math.min(options.length * 36 + 12, 260);
+    const height = Math.min(
+      allOptions.length * (searchable ? 90 : 36) + (searchable ? 58 : 12),
+      searchable ? 380 : 260,
+    );
     const below = window.innerHeight - rect.bottom - 12;
     const above = rect.top - 12;
     const flip = below < height && above > below;
-    const maxHeight = Math.max(72, Math.min(260, flip ? above : below));
+    const maxHeight = Math.max(
+      72,
+      Math.min(searchable ? 380 : 260, flip ? above : below),
+    );
     const width = Math.min(Math.max(rect.width, 180), window.innerWidth - 16);
     setPosition({
       left: Math.max(8, Math.min(rect.left, window.innerWidth - width - 8)),
@@ -56,6 +86,10 @@ export function Select({
     setActive(index);
     setOpen(true);
   }
+
+  useEffect(() => {
+    if (open && searchable) input.current?.focus();
+  }, [open, searchable]);
 
   function choose(index: number) {
     if (!options[index]) return;
@@ -168,42 +202,153 @@ export function Select({
           }
         }}
       >
-        <span className="min-w-0 flex-1 truncate">
-          {options[selected]?.label || "Select an option"}
+        <span
+          className={`min-w-0 flex-1 truncate ${pairedChevron && selected < 0 ? "text-subtle" : ""}`}
+        >
+          {allOptions[selected]?.label || placeholder}
         </span>
-        <Icon
-          name="chevron"
-          size={15}
-          className={open ? "rotate-180 text-foreground" : "text-secondary"}
-        />
+        {pairedChevron ? (
+          <svg
+            aria-hidden="true"
+            width="16"
+            height="20"
+            viewBox="0 0 16 20"
+            fill="none"
+            className="shrink-0 text-secondary"
+          >
+            <path
+              d="m4.5 7 3.5-3.5L11.5 7M4.5 13l3.5 3.5 3.5-3.5"
+              stroke="currentColor"
+              strokeWidth="1.7"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        ) : (
+          <Icon
+            name="chevron"
+            size={15}
+            className={open ? "rotate-180 text-foreground" : "text-secondary"}
+          />
+        )}
       </button>
       {open &&
         createPortal(
           <div
             ref={menu}
-            id={`${id}-list`}
-            role="listbox"
-            aria-label={label}
             className="select-menu"
             style={position}
+            onBlur={(event) => {
+              if (
+                !event.currentTarget.contains(event.relatedTarget as Node) &&
+                !trigger.current?.contains(event.relatedTarget as Node)
+              )
+                setOpen(false);
+            }}
           >
-            {options.map((option, index) => (
-              <div
-                key={option.value}
-                id={`${id}-${index}`}
-                role="option"
-                aria-selected={option.value === value}
-                className={`select-option ${active === index ? "select-option-active" : ""}`}
-                onPointerMove={() => setActive(index)}
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => choose(index)}
-              >
-                <span>{option.label}</span>
-                {option.value === value && (
-                  <Icon name="check" size={15} className="text-accent-ink" />
-                )}
+            {searchable && (
+              <div className="sticky top-0 z-10 bg-surface p-1 pb-2">
+                <input
+                  ref={input}
+                  role="combobox"
+                  aria-label={searchLabel}
+                  aria-controls={`${id}-list`}
+                  aria-expanded={true}
+                  aria-activedescendant={
+                    options.length ? `${id}-${active}` : undefined
+                  }
+                  value={query}
+                  onChange={(event) => {
+                    setQuery(event.target.value);
+                    setActive(0);
+                  }}
+                  placeholder={searchLabel}
+                  className="w-full rounded border border-border-strong bg-surface px-3 py-2 text-sm outline-none focus:border-accent"
+                  onKeyDown={(event) => {
+                    if (
+                      ["ArrowDown", "ArrowUp", "Home", "End"].includes(
+                        event.key,
+                      )
+                    ) {
+                      event.preventDefault();
+                      if (options.length)
+                        setActive((current) =>
+                          event.key === "Home"
+                            ? 0
+                            : event.key === "End"
+                              ? options.length - 1
+                              : (current +
+                                  (event.key === "ArrowDown" ? 1 : -1) +
+                                  options.length) %
+                                options.length,
+                        );
+                    } else if (event.key === "Enter") {
+                      event.preventDefault();
+                      choose(active);
+                    } else if (event.key === "Escape") {
+                      event.preventDefault();
+                      setOpen(false);
+                      trigger.current?.focus();
+                    } else if (event.key === "Tab") setOpen(false);
+                  }}
+                />
               </div>
-            ))}
+            )}
+            <div id={`${id}-list`} role="listbox" aria-label={label}>
+              {!options.length && (
+                <p className="px-3 py-4 text-xs text-secondary">
+                  No events found.
+                </p>
+              )}
+              {options.map((option, index) => (
+                <Fragment key={option.value}>
+                  {option.group &&
+                    option.group !== options[index - 1]?.group && (
+                      <div
+                        role="presentation"
+                        className="mt-1 border-t border-border px-3 pb-1 pt-3 text-[10px] uppercase tracking-wide text-subtle"
+                      >
+                        {option.group}
+                      </div>
+                    )}
+                  <div
+                    key={option.value}
+                    id={`${id}-${index}`}
+                    role="option"
+                    aria-selected={option.value === value}
+                    className={`select-option ${active === index ? "select-option-active" : ""}`}
+                    onPointerMove={() => setActive(index)}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => choose(index)}
+                  >
+                    <span className="min-w-0">
+                      <span className="flex items-center gap-2">
+                        <span>{option.label}</span>
+                        {option.kind && (
+                          <span
+                            className={`rounded px-1.5 py-0.5 text-[10px] ${option.kind === "Instant" ? "bg-success-soft text-success" : "bg-accent-soft text-accent-ink"}`}
+                          >
+                            {option.kind}
+                          </span>
+                        )}
+                      </span>
+                      {option.description && (
+                        <span className="mt-1 block text-xs leading-5 text-secondary">
+                          {option.description}
+                        </span>
+                      )}
+                    </span>
+                    {option.value === value && (
+                      <Icon
+                        name="check"
+                        size={15}
+                        className="text-accent-ink"
+                      />
+                    )}
+                  </div>
+                </Fragment>
+              ))}
+            </div>
           </div>,
           document.body,
         )}

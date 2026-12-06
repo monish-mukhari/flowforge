@@ -3,6 +3,24 @@ import request from "supertest";
 import { app } from "../src/index";
 
 describe("primary API security contract", () => {
+  it("requires authentication before creating trigger-only drafts or trigger tests", async () => {
+    const id = crypto.randomUUID();
+    expect(
+      (await request(app).post("/api/v1/zap/trigger-test-draft").send({}))
+        .status,
+    ).toBe(401);
+    expect(
+      (
+        await request(app)
+          .post(`/api/v1/zap/${id}/trigger-test-sessions`)
+          .send({})
+      ).status,
+    ).toBe(401);
+    expect(
+      (await request(app).get(`/api/v1/zap/${id}/trigger-test-sessions/${id}`))
+        .status,
+    ).toBe(401);
+  });
   it("returns health with security and correlation headers", async () => {
     const response = await request(app)
       .get("/health")
@@ -44,6 +62,22 @@ describe("primary API security contract", () => {
         await request(app)
           .post(`/api/v1/zap/${crypto.randomUUID()}/test-step`)
           .send({ liveConfirmed: true })
+      ).status,
+    ).toBe(401);
+  });
+  it("protects inline account management, resource lists, and sign-in results", async () => {
+    const id = crypto.randomUUID();
+    for (const path of [
+      `/api/v1/connections/${id}/options?resource=channels`,
+      `/api/v1/connections/${id}/workflows`,
+      `/api/v1/connections/oauth/result/${id}`,
+    ])
+      expect((await request(app).get(path)).status).toBe(401);
+    expect(
+      (
+        await request(app)
+          .patch(`/api/v1/connections/${id}`)
+          .send({ name: "New" })
       ).status,
     ).toBe(401);
   });

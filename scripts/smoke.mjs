@@ -12,8 +12,11 @@ async function request(url, options = {}) {
   const text = await response.text();
   const body = text ? JSON.parse(text) : undefined;
   if (!response.ok)
-    throw new Error(
-      `${options.method || "GET"} ${url} failed (${response.status}): ${text}`,
+    throw Object.assign(
+      new Error(
+        `${options.method || "GET"} ${url} failed (${response.status}): ${text}`,
+      ),
+      { status: response.status, code: body?.error?.code },
     );
   return { response, body };
 }
@@ -51,6 +54,34 @@ function sessionCookies(response) {
     .join("; ");
 }
 
+async function signIn(username) {
+  const authenticate = () =>
+    request(`${apiUrl}/api/v1/user/signin`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ username, password }),
+    });
+  try {
+    return await authenticate();
+  } catch (error) {
+    if (error.status !== 403 || error.code !== "EMAIL_NOT_VERIFIED")
+      throw error;
+  }
+  const mail = await waitFor(
+    () => mailWithSubject("Verify your FlowForge account", username),
+    "verification email",
+  );
+  const token = mail.Text.match(/verificationToken=([^\s]+)/)?.[1];
+  if (!token)
+    throw new Error("Verification token was not present in the email");
+  await request(`${apiUrl}/api/v1/user/verify-email`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ token: decodeURIComponent(token) }),
+  });
+  return authenticate();
+}
+
 await waitFor(
   async () => (await fetch(`${apiUrl}/ready`).catch(() => undefined))?.ok,
   "primary API readiness",
@@ -72,26 +103,7 @@ await request(`${apiUrl}/api/v1/user/signup`, {
   headers: { "content-type": "application/json" },
   body: JSON.stringify({ name: "Smoke Test", username: email, password }),
 });
-const verificationMail = await waitFor(
-  () => mailWithSubject("Verify your FlowForge account"),
-  "verification email",
-);
-const verificationToken = verificationMail.Text.match(
-  /verificationToken=([^\s]+)/,
-)?.[1];
-if (!verificationToken)
-  throw new Error("Verification token was not present in the email");
-await request(`${apiUrl}/api/v1/user/verify-email`, {
-  method: "POST",
-  headers: { "content-type": "application/json" },
-  body: JSON.stringify({ token: decodeURIComponent(verificationToken) }),
-});
-
-const login = await request(`${apiUrl}/api/v1/user/signin`, {
-  method: "POST",
-  headers: { "content-type": "application/json" },
-  body: JSON.stringify({ username: email, password }),
-});
+const login = await signIn(email);
 const cookies = sessionCookies(login.response);
 if (!cookies.includes("flowforge_access"))
   throw new Error("Login did not issue secure session cookies");
@@ -354,25 +366,7 @@ await request(`${apiUrl}/api/v1/user/signup`, {
     password,
   }),
 });
-const editorVerificationMail = await waitFor(
-  () => mailWithSubject("Verify your FlowForge account", editorEmail),
-  "editor verification email",
-);
-const editorVerificationToken = editorVerificationMail.Text.match(
-  /verificationToken=([^\s]+)/,
-)?.[1];
-if (!editorVerificationToken)
-  throw new Error("Editor verification token was not present in the email");
-await request(`${apiUrl}/api/v1/user/verify-email`, {
-  method: "POST",
-  headers: { "content-type": "application/json" },
-  body: JSON.stringify({ token: decodeURIComponent(editorVerificationToken) }),
-});
-const editorLogin = await request(`${apiUrl}/api/v1/user/signin`, {
-  method: "POST",
-  headers: { "content-type": "application/json" },
-  body: JSON.stringify({ username: editorEmail, password }),
-});
+const editorLogin = await signIn(editorEmail);
 const editorCookies = sessionCookies(editorLogin.response);
 await request(
   `${apiUrl}/api/v1/organizations/invitations/${invitation.body.token}/accept`,

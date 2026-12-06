@@ -1,0 +1,26 @@
+{
+  "name": "@repo/workflow",
+  "version": "1.0.0",
+  "private": true,
+  "exports": {
+    "./triggers": "./src/triggers.ts",
+    "./polling": "./src/polling.ts",
+    "./gmail": "./src/gmail.ts",
+    "./gmail-contract": "./src/gmail-contract.ts",
+    "./action-events": "./src/action-events.ts",
+    "./provider-actions": "./src/provider-actions.ts",
+    "./sheets-contract": "./src/sheets-contract.ts",
+    "./sheets-trigger": "./src/sheets-trigger.ts"
+  },
+  "scripts": {
+    "check-types": "tsc --noEmit"
+  },
+  "dependencies": {
+    "zod": "^3.23.8",
+    "@repo/connectors": "*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.1",
+    "typescript": "^5.7.2"
+  }
+}

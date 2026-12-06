@@ -102,6 +102,14 @@ describe("sequential step configuration", () => {
       ),
     ).toHaveLength(1);
     expect(actionSetupErrors("ai", { tier: "byok" }, [], null)).toHaveLength(1);
+    expect(
+      actionSetupErrors(
+        "slack",
+        { connectionId: "broken" },
+        [{ id: "broken", connectorKey: "slack", status: "ERROR" }],
+        null,
+      ),
+    ).toHaveLength(1);
   });
   it("rejects malformed HTTP headers and spreadsheet rows before Test", () => {
     expect(
@@ -124,6 +132,6 @@ describe("sequential step configuration", () => {
           values: "{}",
         },
       }),
-    ).toContain("Google Sheets row values must be a JSON array.");
+    ).toContain("Row values must be a valid JSON array (maximum 500 items).");
   });
 });

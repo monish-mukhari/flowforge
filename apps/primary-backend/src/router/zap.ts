@@ -1,3 +1,16 @@
+import {
+  accessibleOAuthConnection,
+  accessibleOAuthToken,
+} from "@repo/db/oauth-connection";
+import {
+  sheetsPreview,
+  sheetsBaseline,
+  type SheetsCheckpoint,
+} from "@repo/connectors/providers/google/sheets/trigger";
+import { ProviderActionError } from "@repo/connectors/shared/http-client";
+import { actionEvent, missingScopes } from "@repo/connectors/catalog";
+import { GmailClient, GmailError } from "@repo/connectors/providers/google/gmail/client";
+import { gmailConnection, gmailAccessToken } from "@repo/db/gmail-connection";
 import { Router } from "express";
 import { aiActionSchema } from "@repo/ai/contract";
 import { randomBytes, randomUUID } from "node:crypto";
@@ -16,17 +29,106 @@ import {
 import {
   createDefinitionSnapshot,
   validateConnectorConfiguration,
+  validateTriggerConfiguration,
   type WorkflowActionInput,
 } from "../workflow-definition";
 import { redactRun } from "../run-redaction";
 import { calculateRunMetrics } from "../run-metrics";
+import { pollRecords } from "@repo/workflow/polling";
+import { pollingAuthentication } from "@repo/db/polling-auth";
+import { redactRunData } from "../run-redaction";
 
+async function checkedPollingAuthentication(
+  userId: number,
+  connectionId: unknown,
+) {
+  try {
+    return await pollingAuthentication(userId, connectionId);
+  } catch {
+    throw new HttpError(
+      400,
+      "POLL_AUTH_UNAVAILABLE",
+      "Choose an available saved HTTP connection",
+    );
+  }
+}
+
+async function checkedGmail(userId: number, connectionId: unknown) {
+  try {
+    return await gmailConnection(userId, connectionId);
+  } catch {
+    throw new HttpError(
+      400,
+      "GMAIL_CONNECTION_UNAVAILABLE",
+      "Choose an available Gmail account in Setup",
+    );
+  }
+}
+async function gmailClient(userId: number, connectionId: unknown) {
+  await checkedGmail(userId, connectionId);
+  try {
+    return new GmailClient(
+      await gmailAccessToken(userId, connectionId),
+      fetch,
+      AbortSignal.timeout(120000),
+    );
+  } catch {
+    throw new HttpError(
+      400,
+      "GMAIL_RECONNECT_REQUIRED",
+      "Reconnect your Gmail account in Setup",
+    );
+  }
+}
+async function checkedSheets(userId: number, connectionId: unknown) {
+  try {
+    return await accessibleOAuthConnection(
+      userId,
+      "google-sheets",
+      connectionId,
+    );
+  } catch {
+    throw new HttpError(
+      400,
+      "SHEETS_CONNECTION_UNAVAILABLE",
+      "Choose an available Google Sheets account in Setup",
+    );
+  }
+}
+async function sheetsToken(userId: number, connectionId: unknown) {
+  await checkedSheets(userId, connectionId);
+  try {
+    return await accessibleOAuthToken(userId, "google-sheets", connectionId);
+  } catch {
+    throw new HttpError(
+      400,
+      "SHEETS_RECONNECT_REQUIRED",
+      "Reconnect your Google Sheets account in Setup",
+    );
+  }
+}
 const router = Router();
 const workflowInclude = {
   actions: { include: { type: true }, orderBy: { sortingOrder: "asc" } },
   trigger: { include: { type: true } },
   organization: { select: { id: true, name: true } },
   _count: { select: { versions: true } },
+  connectorStates: {
+    select: {
+      versionId: true,
+      version: { select: { version: true } },
+      lastError: true,
+      updatedAt: true,
+    },
+  },
+  gmailStates: {
+    select: {
+      versionId: true,
+      version: { select: { version: true } },
+      lastError: true,
+      updatedAt: true,
+    },
+  },
 } satisfies Prisma.ZapInclude;
 
 const runListQuerySchema = z
@@ -167,8 +269,32 @@ async function ensureAvailableConnectors(
         status: { not: "REVOKED" },
         OR: [{ userId }, { organization: { members: { some: { userId } } } }],
       },
-      select: { id: true, connectorKey: true, externalAccountName: true },
+      select: {
+        id: true,
+        connectorKey: true,
+        externalAccountName: true,
+        scopes: true,
+      },
     });
+    for (const action of actions) {
+      const event = actionEvent(
+        action.availableActionId,
+        action.actionMetadata ?? {},
+      );
+      const connection = connections.find(
+        (item) => item.id === action.actionMetadata?.connectionId,
+      );
+      if (
+        event &&
+        connection &&
+        missingScopes(connection.scopes, event.scopes).length
+      )
+        throw new HttpError(
+          400,
+          "CONNECTION_PERMISSIONS_REQUIRED",
+          `Reconnect ${action.availableActionId} in Setup to grant permission for ${event.label}`,
+        );
+    }
     const byId = new Map(
       connections.map((connection) => [connection.id, connection.connectorKey]),
     );
@@ -264,6 +390,260 @@ async function workflowAccessRole(
   });
   return member?.role ?? "VIEWER";
 }
+
+router.post(
+  "/trigger-test-draft",
+  authMiddleware,
+  asyncRoute(async (req, res) => {
+    const input = z
+      .object({
+        draftId: z.string().uuid(),
+        name: z.string().trim().min(1).max(120).default("Untitled workflow"),
+        triggerId: z.enum(["webhook", "polling", "gmail", "google-sheets"]),
+        configuration: z.record(z.string(), z.unknown()),
+      })
+      .strict()
+      .parse(req.body);
+    const configuration = validateTriggerConfiguration(
+      input.triggerId,
+      input.configuration,
+    );
+    if (input.triggerId === "gmail")
+      await checkedGmail(req.userId!, configuration.connectionId);
+    if (input.triggerId === "google-sheets")
+      await checkedSheets(req.userId!, configuration.connectionId);
+    const workflow = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${input.draftId}))::text`;
+      const existing = await tx.zap.findUnique({
+        where: { id: input.draftId },
+      });
+      if (existing) {
+        if (existing.userId !== req.userId! || existing.status !== "DRAFT")
+          throw new HttpError(
+            409,
+            "DRAFT_UNAVAILABLE",
+            "Create a new trigger test draft",
+          );
+        return existing;
+      }
+      const zap = await tx.zap.create({
+        data: {
+          id: input.draftId,
+          userId: req.userId!,
+          name: input.name,
+          triggerId: "",
+          webhookSecret: randomBytes(32).toString("base64url"),
+        },
+      });
+      const trigger = await tx.trigger.create({
+        data: {
+          zapId: zap.id,
+          triggerId: input.triggerId,
+          metadata: configuration as Prisma.InputJsonValue,
+        },
+      });
+      return tx.zap.update({
+        where: { id: zap.id },
+        data: { triggerId: trigger.id },
+      });
+    });
+    res.status(201).json({ zapId: workflow.id });
+  }),
+);
+
+router.post(
+  "/:zapId/trigger-test-sessions",
+  authMiddleware,
+  asyncRoute(async (req, res) => {
+    const { zapId } = ZapIdSchema.parse(req.params);
+    const workflow = await findOwnedWorkflow(req.userId!, zapId, "EDITOR");
+    if (workflow.status === "ARCHIVED")
+      throw new HttpError(
+        409,
+        "WORKFLOW_ARCHIVED",
+        "Archived workflows cannot be tested",
+      );
+    const input = z
+      .object({
+        requestId: z.string().uuid(),
+        triggerId: z.enum(["webhook", "polling", "gmail", "google-sheets"]),
+        configuration: z.record(z.string(), z.unknown()),
+      })
+      .strict()
+      .parse(req.body);
+    const configuration = validateTriggerConfiguration(
+      input.triggerId,
+      input.configuration,
+    );
+    if (input.triggerId === "gmail")
+      await checkedGmail(workflow.userId, configuration.connectionId);
+    if (input.triggerId === "google-sheets")
+      await checkedSheets(workflow.userId, configuration.connectionId);
+    // Validate connection ownership before creating a session or making a request.
+    const authentication =
+      input.triggerId === "polling"
+        ? await pollingAuthentication(
+            workflow.userId,
+            configuration.connectionId,
+          ).catch(() => {
+            throw new HttpError(
+              400,
+              "POLL_AUTH_UNAVAILABLE",
+              "Choose an available saved HTTP connection",
+            );
+          })
+        : {};
+    const result = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(${workflow.userId})::text`;
+      const existing = await tx.triggerTestSession.findUnique({
+        where: { id: input.requestId },
+      });
+      if (existing) {
+        if (
+          existing.zapId !== zapId ||
+          existing.userId !== req.userId! ||
+          existing.expiresAt <= new Date()
+        )
+          throw new HttpError(
+            409,
+            "TEST_SESSION_UNAVAILABLE",
+            "Start a new trigger test",
+          );
+        return { session: existing, created: false };
+      }
+      const since = new Date(Date.now() - 86400000);
+      if (
+        (await tx.triggerTestSession.count({
+          where: {
+            zap: { userId: workflow.userId },
+            createdAt: { gte: since },
+          },
+        })) >= 30
+      )
+        throw new HttpError(
+          429,
+          "TRIGGER_TEST_LIMIT",
+          "This account has reached its daily limit of 30 trigger test sessions",
+        );
+      await tx.triggerTestSession.deleteMany({
+        where: { zapId, createdAt: { lt: since } },
+      });
+      return {
+        session: await tx.triggerTestSession.create({
+          data: {
+            id: input.requestId,
+            zapId,
+            userId: req.userId!,
+            triggerId: input.triggerId,
+            configuration: configuration as Prisma.InputJsonValue,
+            expiresAt: new Date(Date.now() + 600000),
+          },
+        }),
+        created: true,
+      };
+    });
+    if (
+      ["polling", "gmail", "google-sheets"].includes(input.triggerId) &&
+      result.created
+    ) {
+      try {
+        const records =
+          input.triggerId === "gmail"
+            ? (
+                await (
+                  await gmailClient(workflow.userId, configuration.connectionId)
+                ).preview(configuration)
+              ).map((item) => ({ record: item.data }))
+            : input.triggerId === "google-sheets"
+              ? (
+                  await sheetsPreview(
+                    await sheetsToken(
+                      workflow.userId,
+                      configuration.connectionId,
+                    ),
+                    configuration,
+                    AbortSignal.timeout(120000),
+                  )
+                ).map((item) => ({ record: item.data }))
+              : await pollRecords(configuration, authentication);
+        await prisma.testTriggerCapture.createMany({
+          data: records.map(({ record }) => ({
+            zapId,
+            sessionId: result.session.id,
+            payload: {
+              ...record,
+              ...(input.triggerId === "polling"
+                ? { poll: { body: JSON.stringify(record) } }
+                : {}),
+            } as Prisma.InputJsonValue,
+            expiresAt: result.session.expiresAt,
+          })),
+        });
+      } catch (error) {
+        if (error instanceof HttpError) throw error;
+        throw new HttpError(
+          400,
+          input.triggerId === "gmail"
+            ? "GMAIL_TEST_FAILED"
+            : "POLL_TEST_FAILED",
+          error instanceof GmailError ||
+          error instanceof ProviderActionError ||
+          (input.triggerId === "polling" && error instanceof Error)
+            ? error.message
+            : input.triggerId === "gmail"
+              ? "Could not read Gmail samples. Check your connection and retry."
+              : "Could not test the polling URL",
+        );
+      }
+    }
+    const captures = await prisma.testTriggerCapture.findMany({
+      where: { sessionId: result.session.id },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      take: 50,
+    });
+    res.setHeader("Cache-Control", "no-store");
+    res.status(201).json({
+      session: { id: result.session.id, expiresAt: result.session.expiresAt },
+      webhookToken: workflow.webhookToken,
+      requireSignature: workflow.requireSignature,
+      captures: captures.map((capture) => ({
+        ...capture,
+        payload: redactRunData(capture.payload),
+      })),
+    });
+  }),
+);
+
+router.get(
+  "/:zapId/trigger-test-sessions/:sessionId",
+  authMiddleware,
+  asyncRoute(async (req, res) => {
+    const { zapId } = ZapIdSchema.parse(req.params);
+    const sessionId = z.string().uuid().parse(req.params.sessionId);
+    await findOwnedWorkflow(req.userId!, zapId, "EDITOR");
+    const session = await prisma.triggerTestSession.findFirst({
+      where: { id: sessionId, zapId, expiresAt: { gt: new Date() } },
+    });
+    if (!session)
+      throw new HttpError(
+        410,
+        "TEST_SESSION_EXPIRED",
+        "Trigger test session expired. Start listening again.",
+      );
+    const captures = await prisma.testTriggerCapture.findMany({
+      where: { sessionId, expiresAt: { gt: new Date() } },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      take: 50,
+    });
+    res.setHeader("Cache-Control", "no-store");
+    res.json({
+      captures: captures.map((capture) => ({
+        ...capture,
+        payload: redactRunData(capture.payload),
+      })),
+    });
+  }),
+);
 
 router.post(
   "/:zapId/test-step",
@@ -417,6 +797,19 @@ router.post(
   asyncRoute(async (req, res) => {
     const userId = req.userId!;
     const input = ZapCreateSchema.parse(req.body);
+    validateTriggerConfiguration(
+      input.availableTriggerId,
+      input.triggerMetadata ?? {},
+    );
+    if (input.availableTriggerId === "google-sheets")
+      await checkedSheets(userId, input.triggerMetadata?.connectionId);
+    if (input.availableTriggerId === "gmail")
+      await checkedGmail(userId, input.triggerMetadata?.connectionId);
+    if (input.availableTriggerId === "polling")
+      await checkedPollingAuthentication(
+        userId,
+        input.triggerMetadata?.connectionId,
+      );
     await ensureAvailableConnectors(
       userId,
       input.availableTriggerId,
@@ -664,6 +1057,19 @@ router.patch(
         "WORKFLOW_TRIGGER_REQUIRED",
         "Workflow must have a trigger",
       );
+    const triggerConfiguration = validateTriggerConfiguration(
+      triggerId,
+      input.triggerMetadata ?? current.trigger?.metadata ?? {},
+    );
+    if (triggerId === "google-sheets")
+      await checkedSheets(current.userId, triggerConfiguration.connectionId);
+    if (triggerId === "gmail")
+      await checkedGmail(current.userId, triggerConfiguration.connectionId);
+    if (triggerId === "polling")
+      await checkedPollingAuthentication(
+        current.userId,
+        triggerConfiguration.connectionId,
+      );
     const actions =
       input.actions ??
       current.actions.map((action) => ({
@@ -805,6 +1211,53 @@ router.post(
       })),
     );
     const definition = createDefinitionSnapshot(workflow);
+    if (workflow.trigger?.triggerId === "polling")
+      await checkedPollingAuthentication(
+        workflow.userId,
+        (workflow.trigger.metadata as Record<string, unknown>)?.connectionId,
+      );
+    let sheetBaseline: SheetsCheckpoint | undefined;
+    if (workflow.trigger.triggerId === "google-sheets") {
+      try {
+        sheetBaseline = await sheetsBaseline(
+          await sheetsToken(
+            workflow.userId,
+            (workflow.trigger.metadata as Record<string, unknown>).connectionId,
+          ),
+          workflow.trigger.metadata,
+          AbortSignal.timeout(120000),
+        );
+      } catch (error) {
+        if (error instanceof HttpError) throw error;
+        throw new HttpError(
+          400,
+          "SHEETS_BASELINE_FAILED",
+          error instanceof ProviderActionError
+            ? error.message
+            : "Could not establish the Google Sheets trigger baseline.",
+        );
+      }
+    }
+    let gmailBaseline: Awaited<ReturnType<GmailClient["baseline"]>> | undefined;
+    if (workflow.trigger.triggerId === "gmail") {
+      try {
+        gmailBaseline = await (
+          await gmailClient(
+            workflow.userId,
+            (workflow.trigger.metadata as Record<string, unknown>).connectionId,
+          )
+        ).baseline();
+      } catch (error) {
+        if (error instanceof HttpError) throw error;
+        throw new HttpError(
+          400,
+          "GMAIL_BASELINE_FAILED",
+          error instanceof GmailError
+            ? error.message
+            : "Could not initialize Gmail polling. Reconnect the account and try again.",
+        );
+      }
+    }
     const result = await prisma.$transaction(
       async (tx: Prisma.TransactionClient) => {
         const latest = await tx.workflowVersion.aggregate({
@@ -815,6 +1268,22 @@ router.post(
         const published = await tx.workflowVersion.create({
           data: { zapId, version, definition },
         });
+        if (sheetBaseline)
+          await tx.connectorTriggerState.create({
+            data: {
+              zapId,
+              versionId: published.id,
+              checkpoint: sheetBaseline as unknown as Prisma.InputJsonValue,
+            },
+          });
+        if (gmailBaseline)
+          await tx.gmailTriggerState.create({
+            data: {
+              zapId,
+              versionId: published.id,
+              checkpoint: gmailBaseline as unknown as Prisma.InputJsonValue,
+            },
+          });
         const zap = await tx.zap.update({
           where: { id: zapId },
           data: {
@@ -1310,7 +1779,12 @@ router.get(
       where: { zapId, expiresAt: { gt: new Date() } },
       orderBy: { createdAt: "desc" },
     });
-    return res.json({ capture });
+    res.setHeader("Cache-Control", "no-store");
+    return res.json({
+      capture: capture
+        ? { ...capture, payload: redactRunData(capture.payload) }
+        : null,
+    });
   }),
 );
 

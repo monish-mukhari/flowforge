@@ -158,6 +158,9 @@ model Zap {
   zapRuns          ZapRun[]
   versions         WorkflowVersion[]
   triggerCaptures  TestTriggerCapture[]
+  triggerTestSessions TriggerTestSession[]
+  gmailStates GmailTriggerState[]
+  connectorStates ConnectorTriggerState[]
   runNotifications RunNotification[]
   publishedVersion Int?                 @map("published_version")
   publishedAt      DateTime?            @map("published_at")
@@ -185,12 +188,48 @@ model WorkflowVersion {
   definition  Json
   publishedAt DateTime @default(now()) @map("published_at")
   zapRuns     ZapRun[]
+  gmailState GmailTriggerState?
+  connectorState ConnectorTriggerState?
 
   @@unique([zapId, version])
   @@index([zapId, publishedAt])
 }
 
+model GmailTriggerState {
+  id String @id @default(uuid())
+  zapId String
+  zap Zap @relation(fields: [zapId], references: [id], onDelete: Cascade)
+  versionId String @unique
+  version WorkflowVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  checkpoint Json
+  nextPollAt DateTime @default(now())
+  leaseToken String?
+  leaseExpiresAt DateTime?
+  lastError String?
+  updatedAt DateTime @updatedAt
+
+  @@index([nextPollAt])
+}
+
+model ConnectorTriggerState {
+  id String @id @default(uuid())
+  zapId String
+  zap Zap @relation(fields: [zapId], references: [id], onDelete: Cascade)
+  versionId String @unique
+  version WorkflowVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  checkpoint Json
+  nextPollAt DateTime @default(now())
+  leaseToken String?
+  leaseExpiresAt DateTime?
+  lastError String?
+  updatedAt DateTime @updatedAt
+
+  @@index([nextPollAt])
+}
+
 model TestTriggerCapture {
+  sessionId String? @map("session_id")
+  session TriggerTestSession? @relation(fields: [sessionId], references: [id], onDelete: Cascade)
   id        String   @id @default(uuid())
   zapId     String   @map("zap_id")
   zap       Zap      @relation(fields: [zapId], references: [id], onDelete: Cascade)
@@ -200,6 +239,20 @@ model TestTriggerCapture {
 
   @@index([zapId, createdAt])
   @@index([expiresAt])
+  @@index([sessionId, createdAt])
+}
+
+model TriggerTestSession {
+  id String @id @default(uuid())
+  zapId String @map("zap_id")
+  zap Zap @relation(fields: [zapId], references: [id], onDelete: Cascade)
+  userId Int @map("user_id")
+  triggerId String @map("trigger_id")
+  configuration Json
+  createdAt DateTime @default(now()) @map("created_at")
+  expiresAt DateTime @map("expires_at")
+  captures TestTriggerCapture[]
+  @@index([zapId, createdAt])
 }
 
 model Trigger {
@@ -367,6 +420,12 @@ model PublishApproval {
 }
 
 model OAuthState {
+  popup                      Boolean  @default(false)
+  reconnectConnectionId      String?  @map("reconnect_connection_id")
+  consumedAt                 DateTime? @map("consumed_at")
+  completedAt                DateTime? @map("completed_at")
+  resultConnectionId         String?  @map("result_connection_id")
+  resultError                String?  @map("result_error")
   id                         String   @id @default(uuid())
   userId                     Int      @map("user_id")
   user                       User     @relation(fields: [userId], references: [id], onDelete: Cascade)

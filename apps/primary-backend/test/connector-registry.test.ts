@@ -7,8 +7,11 @@ import {
 describe("versioned connector registry", () => {
   it("publishes unique v1 contracts for the supported actions", () => {
     expect(
-      connectorRegistry.map(({ key, version }) => `${key}@${version}`),
+      connectorRegistry
+        .filter((item) => !item.triggerOnly)
+        .map(({ key, version }) => `${key}@${version}`),
     ).toEqual([
+      "gmail@1",
       "ai@1",
       "email@1",
       "solana@1",
@@ -16,6 +19,18 @@ describe("versioned connector registry", () => {
       "slack@1",
       "google-sheets@1",
     ]);
+  });
+
+  it("supports Gmail actions separately from SMTP sending", () => {
+    expect(connectorContract("gmail")?.authType).toBe("OAUTH2");
+    expect(
+      connectorContract("gmail")!.schema.safeParse({
+        connectionId: crypto.randomUUID(),
+        event: "add_label",
+        labelIds: "INBOX",
+        messageId: "mail1",
+      }).success,
+    ).toBe(true);
   });
 
   it("validates connection-bound Slack and Sheets configuration", () => {

@@ -49,7 +49,7 @@ export function StepWizard({
     : ["setup", "test"];
   const errors = progress.stage === "setup" ? setupErrors : configureErrors;
   return (
-    <div>
+    <div className="flex min-h-[calc(100dvh-10rem)] flex-col">
       <nav
         aria-label="Step configuration sections"
         className="sticky top-0 z-20 flex border-b border-border bg-surface px-5"
@@ -98,7 +98,7 @@ export function StepWizard({
           );
         })}
       </nav>
-      <div className="p-6">
+      <div className="flex flex-1 flex-col p-6">
         {progress.stage === "setup" && setup}
         {progress.stage === "configure" && configure}
         {progress.stage === "test" &&
@@ -113,7 +113,7 @@ export function StepWizard({
             }),
           )}
         {progress.stage !== "test" && (
-          <div className="mt-6 border-t border-border pt-4">
+          <div className="mt-auto border-t border-border pt-6">
             {errors.length > 0 && (
               <ul
                 className="mb-4 space-y-1 text-xs text-secondary"
@@ -160,7 +160,12 @@ export function StepWizard({
                 )
               }
             >
-              Continue
+              {errors.length
+                ? progress.stage === "setup" &&
+                  errors.some((error) => /account|connection/i.test(error))
+                  ? "Add account to continue"
+                  : "Complete required fields to continue"
+                : "Continue"}
             </button>
           </div>
         )}

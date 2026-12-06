@@ -15,6 +15,9 @@ describe("OAuth connection lifecycle", () => {
     expect(
       isRevokedOAuthError("google-sheets", 400, { error: "invalid_grant" }),
     ).toBe(true);
+    expect(isRevokedOAuthError("gmail", 400, { error: "invalid_grant" })).toBe(
+      true,
+    );
     expect(isRevokedOAuthError("slack", 429, { error: "ratelimited" })).toBe(
       false,
     );
@@ -41,16 +44,19 @@ describe("OAuth connection lifecycle", () => {
     );
   });
 
-  it("revokes Google with the refresh token", async () => {
-    const fetchImpl = vi.fn().mockResolvedValue(new Response(null));
-    const credentials = encryptConnectionCredentials({
-      accessToken: "google-access",
-      refreshToken: "google-refresh",
-    });
+  it.each(["google-sheets", "gmail"] as const)(
+    "revokes %s with the refresh token",
+    async (provider) => {
+      const fetchImpl = vi.fn().mockResolvedValue(new Response(null));
+      const credentials = encryptConnectionCredentials({
+        accessToken: "google-access",
+        refreshToken: "google-refresh",
+      });
 
-    await revokeProviderAccess("google-sheets", credentials, fetchImpl);
+      await revokeProviderAccess(provider, credentials, fetchImpl);
 
-    const [, request] = fetchImpl.mock.calls[0] as [string, RequestInit];
-    expect(String(request.body)).toContain("token=google-refresh");
-  });
+      const [, request] = fetchImpl.mock.calls[0] as [string, RequestInit];
+      expect(String(request.body)).toContain("token=google-refresh");
+    },
+  );
 });

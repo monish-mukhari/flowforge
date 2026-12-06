@@ -1,0 +1,25 @@
+{
+  "name": "@repo/connectors",
+  "version": "1.0.0",
+  "private": true,
+  "description": "FlowForge integration definitions and server adapters, grouped by provider and service.",
+  "exports": {
+    "./catalog": "./src/catalog.ts",
+    "./types": "./src/types.ts",
+    "./runtime": "./src/runtime.ts",
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "check-types": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@repo/ai": "*",
+    "nodemailer": "^10.6.4",
+    "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.1",
+    "@types/nodemailer": "^8.0.2",
+    "typescript": "^5.7.2"
+  }
+}

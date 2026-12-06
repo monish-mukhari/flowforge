@@ -23,7 +23,6 @@ export default function ZapDetails() {
   const [versions, setVersions] = useState<
     { id: string; version: number; publishedAt: string }[]
   >([]);
-  const [capture, setCapture] = useState<Record<string, unknown> | null>(null);
   const [runs, setRuns] = useState<WorkflowRun[]>([]);
   const [runSummary, setRunSummary] = useState<Record<string, number>>({});
   const [expandedRun, setExpandedRun] = useState<string | null>(null);
@@ -186,30 +185,6 @@ export default function ZapDetails() {
         actionIds: ordered.map((action) => action.id),
       });
       setZap(response.data.zap);
-    } catch (caught) {
-      setError(getErrorMessage(caught));
-    } finally {
-      setBusyAction("");
-    }
-  }
-
-  async function captureTestPayload() {
-    if (!zap) return;
-    setBusyAction("capture");
-    try {
-      const testUrl = `${HOOKS_URL.replace("/hooks/catch", "/hooks/test")}/${zap.id}/${zap.webhookToken}`;
-      await fetch(testUrl, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          customer: { name: "Ada", email: "ada@example.com" },
-          payment: { amount: "0.01" },
-        }),
-      });
-      const response = await api.get(
-        `/api/v1/zap/${zapId}/test-captures/latest`,
-      );
-      setCapture(response.data.capture?.payload ?? null);
     } catch (caught) {
       setError(getErrorMessage(caught));
     } finally {
@@ -454,28 +429,71 @@ export default function ZapDetails() {
                 </div>
               </div>
             </section>
-            <section className="card mt-6 p-5 sm:p-6">
-              <div className="flex items-center gap-3">
-                <AppIcon app={zap.trigger?.type} />
-                <div>
-                  <h2 className="font-medium">Webhook endpoint</h2>
-                  <p className="text-xs text-subtle">
-                    POST JSON here to start this workflow.
-                  </p>
+            {zap.trigger?.triggerId === "webhook" ? (
+              <section className="card mt-6 p-5 sm:p-6">
+                <div className="flex items-center gap-3">
+                  <AppIcon app={zap.trigger?.type} />
+                  <div>
+                    <h2 className="font-medium">Webhook endpoint</h2>
+                    <p className="text-xs text-subtle">
+                      Send GET, POST, or PUT requests here to start the
+                      published workflow.
+                    </p>
+                  </div>
                 </div>
-              </div>
-              <div className="mt-5 flex flex-col gap-2 sm:flex-row">
-                <code className="min-w-0 flex-1 overflow-x-auto rounded-lg border border-border bg-background px-4 py-3 text-xs leading-5">
-                  {hookUrl}
-                </code>
-                <button
-                  onClick={() => copy(hookUrl, "url")}
-                  className="button button-primary text-sm"
-                >
-                  {copied === "url" ? "Copied!" : "Copy URL"}
-                </button>
-              </div>
-            </section>
+                <div className="mt-5 flex flex-col gap-2 sm:flex-row">
+                  <code className="min-w-0 flex-1 overflow-x-auto rounded-lg border border-border bg-background px-4 py-3 text-xs leading-5">
+                    {hookUrl}
+                  </code>
+                  <button
+                    onClick={() => copy(hookUrl, "url")}
+                    className="button button-primary text-sm"
+                  >
+                    {copied === "url" ? "Copied!" : "Copy URL"}
+                  </button>
+                </div>
+              </section>
+            ) : (
+              <section className="card mt-6 p-5 sm:p-6">
+                <h2 className="font-medium">
+                  {zap.trigger?.triggerId === "polling"
+                    ? "Polling trigger"
+                    : zap.trigger?.triggerId === "gmail"
+                      ? "Gmail trigger"
+                      : zap.trigger?.triggerId === "google-sheets"
+                        ? "Google Sheets trigger"
+                        : "Schedule trigger"}
+                </h2>
+                <p className="mt-2 break-all text-xs text-secondary">
+                  {zap.trigger?.triggerId === "polling"
+                    ? String(
+                        zap.trigger.metadata?.url ||
+                          "Configure the endpoint in the builder",
+                      )
+                    : zap.trigger?.triggerId === "gmail"
+                      ? "Checks the connected Gmail account for matching events. New mail events watch recent mail after publication."
+                      : zap.trigger?.triggerId === "google-sheets"
+                        ? "Checks the connected spreadsheet for matching events."
+                        : "Runs at its configured interval"}
+                </p>
+                {zap.trigger?.triggerId === "gmail" &&
+                  zap.gmailStates
+                    ?.filter(
+                      (state) =>
+                        state.version.version === zap.publishedVersion &&
+                        state.lastError,
+                    )
+                    .map((state) => (
+                      <p
+                        key={state.versionId}
+                        role="alert"
+                        className="mt-3 text-xs text-danger"
+                      >
+                        {state.lastError}
+                      </p>
+                    ))}
+              </section>
+            )}
             <div className="mt-6 grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(380px,0.85fr)]">
               <section className="card min-w-0 p-5 sm:p-6">
                 <div className="flex items-start justify-between gap-3">
@@ -538,9 +556,12 @@ export default function ZapDetails() {
                 </div>
               </section>
               <section className="card min-w-0 p-5 sm:p-6">
-                <h2 className="text-lg font-medium">Test the workflow</h2>
+                <h2 className="text-lg font-medium">
+                  Test and connect your trigger
+                </h2>
                 <p className="mt-1 text-xs text-subtle">
-                  Send a sample payload before going live.
+                  Use the builder to capture samples without running actions.
+                  The live command below executes published workflow actions.
                 </p>
                 <div className="mt-4 rounded-lg border border-border bg-surface-muted p-5 text-foreground">
                   <div className="flex items-center justify-between">
@@ -554,36 +575,19 @@ export default function ZapDetails() {
                       {copied === "curl" ? "Copied!" : "Copy command"}
                     </button>
                   </div>
-                  <button
-                    onClick={captureTestPayload}
-                    disabled={!!busyAction}
-                    className="mt-3 rounded-lg bg-surface/10 px-3 py-2 text-xs font-medium hover:bg-surface/20"
-                  >
-                    {busyAction === "capture"
-                      ? "Capturing…"
-                      : "Capture test payload"}
-                  </button>
-                  {capture && (
-                    <div className="mt-3">
-                      <div className="mb-2 flex flex-wrap gap-1.5">
-                        {flattenFields(capture).map((path) => (
-                          <button
-                            key={path}
-                            onClick={() => copy(`{${path}}`, "field")}
-                            className="rounded bg-surface/10 px-2 py-1 font-mono text-xs text-accent-ink hover:bg-accent-soft"
-                          >
-                            {copied === "field" ? "Copied" : `{${path}}`}
-                          </button>
-                        ))}
-                      </div>
-                      <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-surface/10 p-3 font-mono text-xs text-secondary">
-                        {JSON.stringify(capture, null, 2)}
-                      </pre>
-                    </div>
+                  {canEdit && (
+                    <Link
+                      href={`/zap/create?edit=${zap.id}`}
+                      className="mt-3 inline-block rounded border border-border px-3 py-2 text-xs font-medium text-accent"
+                    >
+                      Test trigger in the builder
+                    </Link>
                   )}
-                  <pre className="mt-5 max-h-44 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-surface/5 p-3 font-mono text-xs leading-6 text-secondary">
-                    {curl}
-                  </pre>
+                  {zap.trigger?.triggerId === "webhook" && (
+                    <pre className="mt-5 max-h-44 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-surface/5 p-3 font-mono text-xs leading-6 text-secondary">
+                      {curl}
+                    </pre>
+                  )}
                 </div>
                 <div className="mt-4 rounded-lg bg-background p-4 text-xs leading-5 text-secondary">
                   <strong className="text-foreground">Template tip</strong>
@@ -903,12 +907,4 @@ function describeMetadata(metadata?: Record<string, unknown>) {
   return Object.entries(metadata)
     .map(([key, value]) => `${key}: ${String(value)}`)
     .join(" · ");
-}
-
-function flattenFields(value: unknown, prefix = ""): string[] {
-  if (!value || typeof value !== "object" || Array.isArray(value))
-    return prefix ? [prefix] : [];
-  return Object.entries(value).flatMap(([key, child]) =>
-    flattenFields(child, prefix ? `${prefix}.${key}` : key),
-  );
 }

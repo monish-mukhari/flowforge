@@ -2,8 +2,23 @@
 
 import { Suspense, useEffect, useMemo, useState, type DragEvent } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import {
+  WEBHOOK_EVENTS,
+  triggerEvent,
+  triggerConfigErrors,
+} from "@repo/workflow/triggers";
+import { WebhookTriggerConfiguration } from "../../../components/WebhookTriggerConfiguration";
+import { TriggerTest } from "../../../components/TriggerTest";
 import { validateAction } from "../../../lib/builder-validation";
 import { StepWizard } from "../../../components/StepWizard";
+import { SHEETS_TRIGGERS } from "@repo/connectors/providers/google/sheets/trigger-definition";
+import { SheetsTriggerConfiguration } from "../../../components/SheetsTriggerConfiguration";
+import { GMAIL_EVENTS } from "@repo/connectors/providers/google/gmail/trigger-definition";
+import { GmailTriggerConfiguration } from "../../../components/GmailTriggerConfiguration";
+import { AccountConnection } from "../../../components/AccountConnection";
+import { ACTION_CATALOG, actionEvent } from "@repo/connectors/catalog";
+import { ConnectorEventConfiguration } from "../../../components/ConnectorEventConfiguration";
+import { ConnectionResourceField } from "../../../components/ConnectionResourceField";
 import { ActionStepTest } from "../../../components/ActionStepTest";
 import {
   actionEvents,
@@ -110,7 +125,12 @@ function CreateZapContent() {
             setTriggerMetadata(
               Object.fromEntries(
                 Object.entries(workflow.trigger?.metadata ?? {}).map(
-                  ([key, value]) => [key, String(value)],
+                  ([key, value]) => [
+                    key,
+                    value && typeof value === "object"
+                      ? JSON.stringify(value)
+                      : String(value),
+                  ],
                 ),
               ),
             );
@@ -265,6 +285,17 @@ function CreateZapContent() {
     setDirty(true);
   }
 
+  useEffect(() => {
+    const refresh = () => {
+      void api
+        .get("/api/v1/connections")
+        .then((response) => setConnections(response.data.connections))
+        .catch(() => {});
+    };
+    window.addEventListener("focus", refresh);
+    return () => window.removeEventListener("focus", refresh);
+  }, []);
+
   async function save(mode: "draft" | "publish") {
     if (
       mode === "publish" &&
@@ -345,39 +376,84 @@ function CreateZapContent() {
         ? { intervalSeconds: "60" }
         : app.id === "polling"
           ? { intervalSeconds: "60", method: "GET" }
-          : {},
+          : { event: "" },
     );
+    setSampleText("{}");
     setWizardRecords((previous) => ({ ...previous, trigger: {} }));
     setDirty(true);
   }
 
-  const triggerSetupSignature = signature(trigger?.id ?? null);
-  const triggerConfigureSignature = signature([
+  const selectedTriggerEvent = trigger
+    ? triggerEvent(trigger.id, triggerMetadata)
+    : "";
+  const webhookApp = trigger && ["webhook", "polling"].includes(trigger.id);
+  const sheetsApp = trigger?.id === "google-sheets";
+  const gmailApp = trigger?.id === "gmail";
+  const accountTrigger = gmailApp || sheetsApp;
+  const triggerTitle = sheetsApp
+    ? SHEETS_TRIGGERS.find((item) => item.value === selectedTriggerEvent)
+        ?.label || "Select the event"
+    : gmailApp
+      ? GMAIL_EVENTS.find((item) => item.value === selectedTriggerEvent)
+          ?.label || "Select the event"
+      : webhookApp
+        ? WEBHOOK_EVENTS.find((item) => item.value === selectedTriggerEvent)
+            ?.label || "Select the event"
+        : trigger?.name || "Choose an app";
+  const triggerSetupSignature = signature([
     trigger?.id,
-    triggerMetadata,
-    sampleText,
+    selectedTriggerEvent,
+    ...(accountTrigger ? [triggerMetadata.connectionId] : []),
   ]);
-  const triggerConfigurationErrors = !trigger
-    ? ["Choose a trigger."]
-    : trigger.id === "webhook"
-      ? []
-      : [
-          ...(!Number.isInteger(Number(triggerMetadata.intervalSeconds)) ||
-          Number(triggerMetadata.intervalSeconds) < 10
-            ? ["Enter an interval of at least 10 whole seconds."]
-            : []),
-          ...(trigger.id === "polling" &&
-          !triggerMetadata.url?.startsWith("https://")
-            ? ["Enter a public HTTPS polling URL."]
-            : []),
-        ];
+  const triggerConfigureSignature = signature([trigger?.id, triggerMetadata]);
+  const triggerConfigurationErrors = trigger
+    ? triggerConfigErrors(trigger.id, triggerMetadata)
+    : ["Choose a trigger."];
   const triggerComplete =
     wizardRecords.trigger?.reviewed === triggerConfigureSignature &&
-    wizardRecords.trigger?.outcome === "passed";
+    wizardRecords.trigger?.outcome === "passed" &&
+    (() => {
+      try {
+        return (
+          signature(wizardRecords.trigger.output) ===
+          signature(JSON.parse(sampleText))
+        );
+      } catch {
+        return false;
+      }
+    })();
+  function changeTriggerEvent(event: string) {
+    if (accountTrigger) {
+      setTriggerMetadata({
+        event,
+        connectionId: triggerMetadata.connectionId || "",
+        intervalSeconds: "60",
+      });
+      setSampleText("{}");
+      setWizardRecords((previous) => ({ ...previous, trigger: {} }));
+      setDirty(true);
+      return;
+    }
+    const id = event === "retrieve_poll" ? "polling" : "webhook";
+    setTrigger(
+      triggers.find((item) => item.id === id) || {
+        id,
+        name: "Webhooks by FlowForge",
+        image: "",
+      },
+    );
+    setTriggerMetadata(
+      event === "retrieve_poll" ? { event, intervalSeconds: "60" } : { event },
+    );
+    setSampleText("{}");
+    setWizardRecords((previous) => ({ ...previous, trigger: {} }));
+    setDirty(true);
+  }
   function setupSignature(action: DraftAction) {
     return signature([
       action.app?.id,
       action.metadata.connectionId,
+      action.metadata.event,
       action.app?.id === "ai"
         ? [
             action.metadata.tier,
@@ -534,10 +610,18 @@ function CreateZapContent() {
           <StepCard
             number={1}
             label="Trigger"
-            title={trigger?.name || "Choose a trigger"}
+            title={trigger ? triggerTitle : "Choose a trigger"}
             description={
               trigger
-                ? "Starts when your webhook receives data"
+                ? sheetsApp
+                  ? "Starts when Google Sheets finds a matching event"
+                  : gmailApp
+                    ? "Starts when Gmail finds a matching event"
+                    : selectedTriggerEvent === "retrieve_poll"
+                      ? "Checks a JSON endpoint for new records"
+                      : selectedTriggerEvent === "schedule"
+                        ? "Starts on a schedule"
+                        : "Starts when your webhook receives data"
                 : "Select the event that starts this workflow"
             }
             app={trigger}
@@ -567,7 +651,14 @@ function CreateZapContent() {
               <StepCard
                 number={index + 2}
                 label="Action"
-                title={action.app?.name || "Choose an action"}
+                title={
+                  action.app
+                    ? actionEvent(action.app.id, action.metadata)?.label ||
+                      (ACTION_CATALOG[action.app.id]
+                        ? "Select the event"
+                        : action.app.name)
+                    : "Choose an action"
+                }
                 description={
                   action.app
                     ? actionDescription(action.app.id, action.metadata)
@@ -633,8 +724,16 @@ function CreateZapContent() {
               </div>
               <h2 className="mt-1 text-xl font-medium">
                 {selection.kind === "trigger"
-                  ? trigger?.name || "Choose an app"
-                  : selectedAction?.app?.name || "Choose an app"}
+                  ? triggerTitle
+                  : selectedAction?.app
+                    ? actionEvent(
+                        selectedAction.app.id,
+                        selectedAction.metadata,
+                      )?.label ||
+                      (ACTION_CATALOG[selectedAction.app.id]
+                        ? "Select the event"
+                        : selectedAction.app.name)
+                    : "Choose an app"}
               </h2>
             </div>
             <button
@@ -651,7 +750,18 @@ function CreateZapContent() {
           {!loading && selection.kind === "trigger" && !trigger && (
             <div className="p-6">
               <Chooser
-                items={triggers}
+                items={triggers
+                  .filter((item) => item.id !== "polling")
+                  .map((item) =>
+                    item.id === "webhook"
+                      ? {
+                          ...item,
+                          name: "Webhooks by FlowForge",
+                          description:
+                            "Catch a parsed or raw hook, or poll for new JSON records",
+                        }
+                      : item,
+                  )}
                 title="Choose a trigger app"
                 onSelect={chooseTrigger}
               />
@@ -668,52 +778,143 @@ function CreateZapContent() {
               }
               setupSignature={triggerSetupSignature}
               configureSignature={triggerConfigureSignature}
-              setupErrors={trigger ? [] : ["Choose the trigger app and event."]}
+              setupErrors={[
+                ...(selectedTriggerEvent ? [] : ["Choose a trigger event."]),
+                ...(accountTrigger &&
+                !connections.some(
+                  (item) =>
+                    item.id === triggerMetadata.connectionId &&
+                    item.connectorKey === trigger.id &&
+                    item.status === "ACTIVE",
+                )
+                  ? ["Connect an account."]
+                  : []),
+              ]}
               configureErrors={triggerConfigurationErrors}
-              needsConfigure={trigger?.id !== "webhook"}
+              needsConfigure={
+                Boolean(selectedTriggerEvent) &&
+                !["catch_raw_hook", "new_label", "new_spreadsheet"].includes(
+                  selectedTriggerEvent,
+                )
+              }
               setup={
-                <div className="space-y-4">
-                  <div className="flex items-center gap-3 rounded-lg border border-border p-4">
-                    <AppIcon app={trigger} />
-                    <div>
-                      <h3 className="font-medium">{trigger.name}</h3>
-                      <p className="mt-1 text-xs text-secondary">
-                        {trigger.description || "Workflow trigger"}
-                      </p>
+                <div className="space-y-6">
+                  <div>
+                    <span className="mb-2 block text-xs font-medium">
+                      App <span className="text-accent">*</span>
+                    </span>
+                    <div className="flex items-center gap-3 rounded border border-border-strong p-3">
+                      <AppIcon
+                        app={
+                          webhookApp
+                            ? { id: "webhook", name: "Webhooks by FlowForge" }
+                            : trigger
+                        }
+                      />
+                      <span className="min-w-0 flex-1 text-sm font-medium">
+                        {webhookApp ? "Webhooks by FlowForge" : trigger.name}
+                      </span>
+                      <button
+                        type="button"
+                        className="rounded border border-border px-3 py-1.5 text-xs font-medium text-accent"
+                        onClick={() => {
+                          setTrigger(undefined);
+                          setTriggerMetadata({});
+                          setSampleText("{}");
+                          setWizardRecords((previous) => ({
+                            ...previous,
+                            trigger: {},
+                          }));
+                          setDirty(true);
+                        }}
+                      >
+                        Change app
+                      </button>
                     </div>
-                    <button
-                      type="button"
-                      className="ml-auto text-xs font-medium text-accent"
-                      onClick={() => {
-                        setTrigger(undefined);
-                        setWizardRecords((previous) => ({
-                          ...previous,
-                          trigger: {},
-                        }));
+                  </div>
+                  <div>
+                    <span className="mb-2 block text-xs font-medium">
+                      Trigger event <span className="text-accent">*</span>
+                    </span>
+                    {webhookApp || accountTrigger ? (
+                      <Select
+                        label="Trigger event"
+                        value={selectedTriggerEvent}
+                        onChange={changeTriggerEvent}
+                        options={
+                          sheetsApp
+                            ? [...SHEETS_TRIGGERS]
+                            : gmailApp
+                              ? [...GMAIL_EVENTS]
+                              : [...WEBHOOK_EVENTS]
+                        }
+                        placeholder="Choose an event"
+                        searchable
+                        pairedChevron
+                        className="w-full"
+                      />
+                    ) : (
+                      <Select
+                        label="Trigger event"
+                        value="schedule"
+                        options={[
+                          { value: "schedule", label: "Run on a schedule" },
+                        ]}
+                        onChange={() => {}}
+                        pairedChevron
+                        className="w-full"
+                      />
+                    )}
+                  </div>
+                  {accountTrigger && (
+                    <AccountConnection
+                      provider={trigger.id as "gmail" | "google-sheets"}
+                      value={triggerMetadata.connectionId || ""}
+                      connections={connections}
+                      onUpdated={setConnections}
+                      onChange={(connectionId) => {
+                        setTriggerMetadata({
+                          ...triggerMetadata,
+                          connectionId,
+                          labelId: "",
+                        });
                         setDirty(true);
                       }}
-                    >
-                      Change app
-                    </button>
-                  </div>
-                  <div className="rounded-lg border border-border p-4">
-                    <span className="text-xs text-subtle">Trigger event</span>
-                    <p className="mt-1 text-sm">
-                      {trigger.id === "webhook"
-                        ? "Catch a webhook"
-                        : trigger.id === "schedule"
-                          ? "Run on a schedule"
-                          : "Poll for changes"}
-                    </p>
-                  </div>
+                    />
+                  )}
                 </div>
               }
               configure={
-                <div className="space-y-4">
-                  <h3 className="font-medium">Configure {trigger?.name}</h3>
+                sheetsApp ? (
+                  <SheetsTriggerConfiguration
+                    metadata={triggerMetadata}
+                    onChange={(metadata) => {
+                      setTriggerMetadata(metadata);
+                      setDirty(true);
+                    }}
+                  />
+                ) : gmailApp ? (
+                  <GmailTriggerConfiguration
+                    metadata={triggerMetadata}
+                    onChange={(metadata) => {
+                      setTriggerMetadata(metadata);
+                      setDirty(true);
+                    }}
+                  />
+                ) : webhookApp ? (
+                  <WebhookTriggerConfiguration
+                    event={selectedTriggerEvent}
+                    metadata={triggerMetadata}
+                    connections={connections}
+                    onChange={(metadata) => {
+                      setTriggerMetadata(metadata);
+                      setDirty(true);
+                    }}
+                  />
+                ) : (
                   <Field
                     label="Interval (seconds)"
-                    value={triggerMetadata.intervalSeconds || ""}
+                    value={triggerMetadata.intervalSeconds ?? "60"}
                     placeholder="60"
                     onChange={(value) => {
                       setTriggerMetadata({
@@ -723,106 +924,73 @@ function CreateZapContent() {
                       setDirty(true);
                     }}
                   />
-                  {trigger?.id === "polling" && (
-                    <Field
-                      label="Public HTTPS URL"
-                      value={triggerMetadata.url || ""}
-                      placeholder="https://api.example.com/feed"
-                      onChange={(value) => {
-                        setTriggerMetadata({ ...triggerMetadata, url: value });
-                        setDirty(true);
-                      }}
-                    />
-                  )}
-                </div>
+                )
               }
-              test={(complete) => (
-                <div className="space-y-4">
-                  <h3 className="font-medium">Select trigger test data</h3>
-                  <p className="text-xs leading-5 text-secondary">
-                    Use a captured webhook record or enter representative JSON.
-                    This prepares sample data for action tests; it does not
-                    publish the workflow or verify an external polling service.
-                  </p>
-                  {(editId || testDraftId) && trigger?.id === "webhook" && (
-                    <button
-                      type="button"
-                      className="button button-secondary w-full"
-                      onClick={async () => {
-                        try {
-                          const response = await api.get(
-                            `/api/v1/zap/${editId || testDraftId}/test-captures/latest`,
-                          );
-                          if (!response.data.capture)
-                            throw new Error(
-                              "No captured test webhook yet. Send a request to this workflow's test webhook or enter a sample below.",
-                            );
-                          setSampleText(
-                            JSON.stringify(
-                              response.data.capture.payload,
-                              null,
-                              2,
-                            ),
-                          );
-                          setSampleError("");
-                        } catch (caught) {
-                          setSampleError(
-                            caught instanceof Error
-                              ? caught.message
-                              : getErrorMessage(caught),
-                          );
-                        }
-                      }}
-                    >
-                      Find a captured record
-                    </button>
-                  )}
-                  <TextArea
-                    label="Trigger sample (JSON object)"
-                    value={sampleText}
-                    placeholder={
-                      '{"customer":{"name":"Ada","email":"ada@example.com"}}'
+              test={(complete) =>
+                webhookApp || accountTrigger ? (
+                  <TriggerTest
+                    key={triggerConfigureSignature}
+                    triggerId={
+                      trigger.id as
+                        | "webhook"
+                        | "polling"
+                        | "gmail"
+                        | "google-sheets"
                     }
-                    onChange={(value) => {
-                      setSampleText(value);
+                    configuration={triggerMetadata}
+                    workflowId={editId || testDraftId}
+                    name={name}
+                    onDraft={setTestDraftId}
+                    onSelect={(sample) => {
+                      setSampleText(JSON.stringify(sample, null, 2));
+                      complete("passed", sample);
                       setSampleError("");
                     }}
                   />
-                  {sampleError && (
-                    <p role="alert" className="text-xs text-danger">
-                      {sampleError}
+                ) : (
+                  <div className="space-y-4">
+                    <h3 className="text-sm font-medium">
+                      Select schedule test data
+                    </h3>
+                    <p className="text-xs leading-5 text-secondary">
+                      Prepare representative data for action mapping. This does
+                      not publish the workflow or wait for a scheduled tick.
                     </p>
-                  )}
-                  <button
-                    type="button"
-                    className="button button-primary w-full"
-                    onClick={() => {
-                      try {
-                        const sample = JSON.parse(sampleText);
-                        if (
-                          !sample ||
-                          typeof sample !== "object" ||
-                          Array.isArray(sample)
-                        )
-                          throw new Error();
-                        complete("passed", sample);
-                        setSampleError("");
-                      } catch {
-                        setSampleError(
-                          "Enter a valid JSON object for your trigger sample.",
-                        );
-                      }
-                    }}
-                  >
-                    Continue with this sample
-                  </button>
-                  {triggerComplete && (
-                    <p className="text-xs text-success">
-                      Sample selected. Configure your action steps next.
-                    </p>
-                  )}
-                </div>
-              )}
+                    <TextArea
+                      label="Trigger sample (JSON object)"
+                      value={sampleText}
+                      onChange={setSampleText}
+                      placeholder="{}"
+                    />
+                    {sampleError && (
+                      <p role="alert" className="text-xs text-danger">
+                        {sampleError}
+                      </p>
+                    )}
+                    <button
+                      type="button"
+                      className="button button-primary w-full"
+                      onClick={() => {
+                        try {
+                          const parsed = JSON.parse(sampleText);
+                          if (
+                            !parsed ||
+                            typeof parsed !== "object" ||
+                            Array.isArray(parsed)
+                          )
+                            throw new Error();
+                          complete("passed", parsed);
+                          setSampleError("");
+                        } catch {
+                          setSampleError("Enter a valid JSON object.");
+                        }
+                      }}
+                    >
+                      Continue with this sample
+                    </button>
+                  </div>
+                )
+              }
             />
           )}
           {!loading &&
@@ -836,8 +1004,9 @@ function CreateZapContent() {
                   onSelect={(app) =>
                     updateAction(selection.index, {
                       app,
-                      metadata:
-                        app.id === "http"
+                      metadata: ACTION_CATALOG[app.id]
+                        ? { event: "" }
+                        : app.id === "http"
                           ? { method: "POST" }
                           : app.id === "ai"
                             ? { tier: "standard", model: "auto" }
@@ -872,8 +1041,24 @@ function CreateZapContent() {
                 <>
                   <ActionConfiguration
                     phase="setup"
+                    onUseGmail={() => {
+                      const app = availableActions.find(
+                        (item) => item.id === "gmail",
+                      );
+                      if (app)
+                        updateAction(selection.index, {
+                          app,
+                          metadata: {
+                            event: "send_email",
+                            to: selectedAction.metadata.email || "",
+                            subject: selectedAction.metadata.subject || "",
+                            body: selectedAction.metadata.body || "",
+                          },
+                        });
+                    }}
                     action={selectedAction}
                     connections={connections}
+                    onConnectionsChange={setConnections}
                     solanaWallet={solanaWallet}
                     walletBusy={walletBusy}
                     onCreateWallet={createSolanaWallet}
@@ -887,30 +1072,6 @@ function CreateZapContent() {
                       })
                     }
                   />
-                  <div className="mt-4 flex items-center justify-between text-xs">
-                    <a
-                      href="/connections"
-                      target="_blank"
-                      rel="noreferrer"
-                      className="text-accent"
-                    >
-                      Connect an account ↗
-                    </a>
-                    <button
-                      type="button"
-                      className="text-secondary"
-                      onClick={async () => {
-                        try {
-                          const response = await api.get("/api/v1/connections");
-                          setConnections(response.data.connections);
-                        } catch (caught) {
-                          setError(getErrorMessage(caught));
-                        }
-                      }}
-                    >
-                      Refresh accounts
-                    </button>
-                  </div>
                 </>
               }
               configure={
@@ -918,6 +1079,7 @@ function CreateZapContent() {
                   phase="configure"
                   action={selectedAction}
                   connections={connections}
+                  onConnectionsChange={setConnections}
                   solanaWallet={solanaWallet}
                   walletBusy={walletBusy}
                   onCreateWallet={createSolanaWallet}
@@ -1122,6 +1284,8 @@ function Chooser({
 
 function ActionConfiguration({
   action,
+  onUseGmail,
+  onConnectionsChange,
   phase = "configure",
   connections,
   onChange,
@@ -1131,6 +1295,8 @@ function ActionConfiguration({
   onCreateWallet,
 }: {
   action: DraftAction;
+  onUseGmail?: () => void;
+  onConnectionsChange: (connections: AppConnection[]) => void;
   phase?: "setup" | "configure";
   connections: AppConnection[];
   onChange: (metadata: Record<string, string>) => void;
@@ -1142,38 +1308,90 @@ function ActionConfiguration({
   const metadata = action.metadata;
   return (
     <div>
-      <div className="mb-6 flex items-center gap-3 rounded-lg bg-background p-3">
-        <AppIcon app={action.app} />
-        <div className="font-medium">{action.app?.name}</div>
-        <button
-          onClick={onChangeApp}
-          className="ml-auto text-xs font-medium text-accent-ink hover:underline"
-        >
-          Change
-        </button>
-      </div>
-      <div className="rounded-lg border border-border p-4">
-        <h3 className="font-medium">
-          {phase === "setup" ? "App, event, and account" : "Configure action"}
-        </h3>
+      {phase === "setup" && (
+        <div className="mb-6 flex items-center gap-3 rounded-lg border border-border-strong p-3">
+          <AppIcon app={action.app} />
+          <div className="font-medium">{action.app?.name}</div>
+          <button
+            onClick={onChangeApp}
+            className="ml-auto text-xs font-medium text-accent-ink hover:underline"
+          >
+            Change
+          </button>
+        </div>
+      )}
+      <div>
         {phase === "setup" && (
-          <div className="my-4 rounded-lg border border-border p-3">
-            <span className="block text-xs text-subtle">Action event</span>
-            <p className="mt-1 text-sm">
-              {actionEvents[action.app?.id || ""] || action.app?.name}
-            </p>
-            <p className="mt-1 text-xs text-subtle">
-              This is the event available for this FlowForge app.
-            </p>
+          <div className="mb-6 space-y-2">
+            <span className="block text-xs font-medium">
+              Action event <span className="text-accent">*</span>
+            </span>
+            <Select
+              label="Action event"
+              value={
+                action.app?.id === "http"
+                  ? metadata.method || "POST"
+                  : ACTION_CATALOG[action.app?.id || ""]
+                    ? actionEvent(action.app!.id, metadata)?.value || ""
+                    : action.app?.id || ""
+              }
+              options={
+                action.app?.id === "http"
+                  ? ["GET", "POST", "PUT", "PATCH", "DELETE"].map((value) => ({
+                      value,
+                      label: value,
+                      description: `Send an HTTP ${value} request`,
+                    }))
+                  : ACTION_CATALOG[action.app?.id || ""]?.map((event) => ({
+                      ...event,
+                      group: [
+                        "find_email",
+                        "find_or_send",
+                        "get_attachment",
+                      ].includes(event.value)
+                        ? "Search"
+                        : "Actions",
+                    })) || [
+                      {
+                        value: action.app?.id || "",
+                        label:
+                          actionEvents[action.app?.id || ""] ||
+                          action.app?.name ||
+                          "Choose an event",
+                      },
+                    ]
+              }
+              placeholder="Choose an event"
+              searchable={Boolean(ACTION_CATALOG[action.app?.id || ""])}
+              pairedChevron
+              onChange={(event) => {
+                if (action.app?.id === "http")
+                  onChange({
+                    ...metadata,
+                    method: event,
+                    ...(event === "GET" ? { body: "" } : {}),
+                  });
+                else if (ACTION_CATALOG[action.app?.id || ""])
+                  onChange({
+                    event,
+                    ...(metadata.connectionId
+                      ? { connectionId: metadata.connectionId }
+                      : {}),
+                  });
+              }}
+              className="w-full"
+            />
           </div>
         )}
-        <p className="mt-1 text-xs leading-5 text-subtle">
-          Use values like{" "}
-          <code className="rounded bg-surface-strong px-1">
-            {"{customer.email}"}
-          </code>{" "}
-          to insert data from the webhook payload.
-        </p>
+        {phase === "configure" && (
+          <p className="mb-5 text-xs leading-5 text-subtle">
+            Use values like{" "}
+            <code className="rounded bg-surface-strong px-1">
+              {"{customer.email}"}
+            </code>{" "}
+            to insert data from the webhook payload.
+          </p>
+        )}
         {action.app?.id === "ai" && (
           <JonaConfiguration
             metadata={metadata}
@@ -1184,15 +1402,38 @@ function ActionConfiguration({
         {action.app?.id === "email" && (
           <div className="mt-5 space-y-4">
             {phase === "setup" && (
-              <ConnectionSelect
-                connectorKey="email"
-                connections={connections}
-                value={metadata.connectionId || ""}
-                optional
-                onChange={(value) =>
-                  onChange({ ...metadata, connectionId: value })
-                }
-              />
+              <div className="space-y-4">
+                <div className="rounded-lg border border-border-strong p-4">
+                  <p className="text-sm font-medium">
+                    Connect your Gmail account
+                  </p>
+                  <p className="mt-2 text-xs leading-5 text-secondary">
+                    Use Google sign-in to send mail, create drafts, manage
+                    labels, and search messages with the Gmail app.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={onUseGmail}
+                    className="button button-primary mt-3 w-full"
+                  >
+                    Use Gmail with Google sign-in
+                  </button>
+                </div>
+                <p className="text-xs leading-5 text-secondary">
+                  Email (SMTP) sends through the default mail server or a saved
+                  SMTP account. For Gmail events and Google sign-in, use Gmail
+                  above.
+                </p>
+                <ConnectionSelect
+                  connectorKey="email"
+                  connections={connections}
+                  value={metadata.connectionId || ""}
+                  optional
+                  onChange={(value) =>
+                    onChange({ ...metadata, connectionId: value })
+                  }
+                />
+              </div>
             )}
             {phase === "configure" && (
               <Field
@@ -1319,75 +1560,15 @@ function ActionConfiguration({
             )}
           </div>
         )}
-        {action.app?.id === "slack" && (
-          <div className="mt-5 space-y-4">
-            {phase === "setup" && (
-              <ConnectionSelect
-                connectorKey="slack"
-                connections={connections}
-                value={metadata.connectionId || ""}
-                onChange={(value) =>
-                  onChange({ ...metadata, connectionId: value })
-                }
-              />
-            )}
-            {phase === "configure" && (
-              <Field
-                label="Channel ID"
-                value={metadata.channel || ""}
-                placeholder="C0123456789"
-                onChange={(value) => onChange({ ...metadata, channel: value })}
-              />
-            )}
-            {phase === "configure" && (
-              <TextArea
-                label="Message"
-                value={metadata.text || ""}
-                placeholder="New order from {customer.name}"
-                onChange={(value) => onChange({ ...metadata, text: value })}
-              />
-            )}
-          </div>
-        )}
-        {action.app?.id === "google-sheets" && (
-          <div className="mt-5 space-y-4">
-            {phase === "setup" && (
-              <ConnectionSelect
-                connectorKey="google-sheets"
-                connections={connections}
-                value={metadata.connectionId || ""}
-                onChange={(value) =>
-                  onChange({ ...metadata, connectionId: value })
-                }
-              />
-            )}
-            {phase === "configure" && (
-              <Field
-                label="Spreadsheet ID"
-                value={metadata.spreadsheetId || ""}
-                placeholder="1AbC..."
-                onChange={(value) =>
-                  onChange({ ...metadata, spreadsheetId: value })
-                }
-              />
-            )}
-            {phase === "configure" && (
-              <Field
-                label="Range"
-                value={metadata.range || ""}
-                placeholder="Sheet1!A:Z"
-                onChange={(value) => onChange({ ...metadata, range: value })}
-              />
-            )}
-            {phase === "configure" && (
-              <TextArea
-                label="Row values (JSON array)"
-                value={metadata.values || ""}
-                placeholder={'["{customer.name}", "{customer.email}"]'}
-                onChange={(value) => onChange({ ...metadata, values: value })}
-              />
-            )}
-          </div>
+        {ACTION_CATALOG[action.app?.id || ""] && (
+          <ConnectorEventConfiguration
+            app={action.app!.id as "gmail" | "google-sheets" | "slack"}
+            phase={phase}
+            metadata={metadata}
+            connections={connections}
+            onUpdated={onConnectionsChange}
+            onChange={onChange}
+          />
         )}
       </div>
     </div>
@@ -1436,6 +1617,8 @@ function ConnectionSelect({
       {matching.length === 0 && (
         <a
           href="/connections"
+          target="_blank"
+          rel="noreferrer"
           className="mt-2 inline-block text-xs font-medium text-accent-ink hover:underline"
         >
           Create a {connectorKey} connection
@@ -1518,6 +1701,11 @@ function TextArea({
   );
 }
 function actionDescription(id: string, metadata: Record<string, string>) {
+  if (ACTION_CATALOG[id])
+    return (
+      actionEvent(id, metadata)?.description ||
+      "Choose an action event and account"
+    );
   if (id === "ai")
     return metadata.instructions || "Configure instructions and input";
   if (id === "email")
@@ -1535,11 +1723,15 @@ function actionDescription(id: string, metadata: Record<string, string>) {
   if (id === "slack")
     return metadata.channel
       ? `Post to ${metadata.channel}`
-      : "Choose a Slack connection";
+      : metadata.connectionId
+        ? "Configure channel and message"
+        : "Choose a Slack account";
   if (id === "google-sheets")
     return metadata.range
       ? `Append to ${metadata.range}`
-      : "Choose a Google connection";
+      : metadata.connectionId
+        ? "Configure spreadsheet and row"
+        : "Choose a Google account";
   return "Configured action";
 }
 
@@ -1569,8 +1761,7 @@ function validateDraft(
   const errors: string[] = [];
   if (!name.trim()) errors.push("Give the workflow a name.");
   if (!trigger) errors.push("Choose a trigger.");
-  if (trigger?.id === "polling" && !triggerMetadata.url?.startsWith("https://"))
-    errors.push("Polling triggers require an HTTPS URL.");
+  if (trigger) errors.push(...triggerConfigErrors(trigger.id, triggerMetadata));
   if (!actions.length) errors.push("Add at least one action.");
   actions.forEach((action) => errors.push(...validateAction(action)));
   return [...new Set(errors)];

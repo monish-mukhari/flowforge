@@ -1,3 +1,4 @@
+import { actionEvent } from "@repo/connectors/catalog";
 import "dotenv/config";
 import { createServer } from "node:http";
 import { hostname } from "node:os";
@@ -7,7 +8,6 @@ import type { Prisma } from "@prisma/client";
 import pino from "pino";
 import { z } from "zod";
 import { parse } from "./parser";
-import { sendSol } from "./solana";
 import { executeConnectorAction } from "./connector-executors";
 import { AIActionError } from "@repo/ai/client";
 import { AI_MAX_CALLS_PER_RUN } from "@repo/ai/contract";
@@ -320,22 +320,6 @@ async function executeStep(
     return step.zapRun.isTest && step.actionType === "ai"
       ? { ...connectorResult, billing: { mode: "test", credits: 0 } }
       : connectorResult;
-  if (step.actionType === "solana") {
-    const wallet = await prisma.solanaWallet.findUnique({
-      where: { userId: step.zapRun.zap.userId },
-      select: { encryptedSecretKey: true, network: true },
-    });
-    if (!wallet)
-      throw new Error("Solana wallet is not configured for this account");
-    if (wallet.network !== "devnet")
-      throw new Error(`Unsupported Solana wallet network: ${wallet.network}`);
-    const transfer = await sendSol(
-      parse(String(actionMetadata.address ?? ""), runMetadata),
-      parse(String(actionMetadata.amount ?? ""), runMetadata),
-      wallet.encryptedSecretKey,
-    );
-    return transfer;
-  }
   throw new Error(`Unsupported action type: ${step.actionType}`);
 }
 
@@ -409,7 +393,19 @@ async function failStep(
   const now = new Date();
   const message = executionErrorMessage(error);
   const timedOut = message === "ACTION_TIMEOUT";
+  const event = actionEvent(
+    step.actionType,
+    (step.input ?? {}) as Record<string, unknown>,
+  );
+  const unknownWrite =
+    (error instanceof Error &&
+      "code" in error &&
+      ["PROVIDER_WRITE_UNCERTAIN", "GMAIL_WRITE_UNCERTAIN"].includes(
+        String(error.code),
+      )) ||
+    (timedOut && event && !event.readOnly);
   const retry =
+    !unknownWrite &&
     shouldRetry(step.attemptCount, step.maxAttempts) &&
     (!(error instanceof AIActionError) || error.retryable);
   const backoff = retryDelayMs(step.attemptCount, config.RETRY_BASE_MS);

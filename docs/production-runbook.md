@@ -23,9 +23,25 @@ the applications.
 5. Register these exact HTTPS redirects:
    - `https://<domain>/api/v1/connections/oauth/slack/callback`
    - `https://<domain>/api/v1/connections/oauth/google-sheets/callback`
-6. Enable Slack distribution with the `chat:write` bot scope. Enable the Google
-   Sheets API, publish the OAuth consent screen, and complete verification for the
-   sensitive Sheets scope before opening access to customers.
+   - `https://<domain>/api/v1/connections/oauth/gmail/callback`
+6. Enable Slack distribution with the `chat:write`, `channels:read`, and
+   `groups:read` bot scopes. Invite the app to channels it should post in.
+   Enable both the Google Sheets API and Google Drive API. The spreadsheet
+   picker uses `drive.metadata.readonly`; row appends use `spreadsheets`.
+   Publish the OAuth consent screen and complete the provider's required scope
+   verification before opening access to customers. Reconnect older accounts
+   to grant the additional picker permissions.
+7. For Gmail receiving triggers, enable the Gmail API and request the separate
+   `https://www.googleapis.com/auth/gmail.readonly` grant with `openid email`.
+   Gmail's restricted scope requires the applicable Google consent verification
+   before public customer access. Development consent screens must list test
+   users; testing-mode refresh tokens can expire under Google's policies.
+   Supply `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and the same
+   `CONNECTION_ENCRYPTION_KEY` to both API and sweeper. Connecting Sheets does not
+   connect Gmail. Test Gmail sign-in and sample reads with a consented test account.
+   Publish establishes a fresh cursor; tests never consume live events. Monitor
+   the workflow's Gmail polling error. Expired history fails closed; investigate
+   missed events before intentionally republishing to reset the baseline.
 
 ## Deploy and rollback
 

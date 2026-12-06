@@ -41,6 +41,67 @@ Browser API calls use the web app's own origin and are proxied at runtime to kee
 
 ### Multi-section step configuration
 
+Slack, Google Sheets, and Gmail accounts can be connected directly from Setup in a
+sign-in popup. The builder automatically selects the authorized account. Change
+opens a searchable list of saved accounts; the account menu supports viewing
+workflow usage, testing, reconnecting, and renaming owned connections. Shared
+accounts remain manageable by their owners. Reconnect preserves the connection
+ID and requires the original provider account, so existing workflows keep their
+account references. Cancelled or failed authorization leaves the old account
+unchanged. Popup completion uses authenticated, expiring server-side flow
+results; provider credentials never pass through browser messages.
+
+Configure loads Slack channels the app has joined and Google spreadsheet and
+worksheet names. Lists support pagination and refresh. Custom IDs, ranges, and
+template mappings remain available. Switching accounts clears account-specific
+channel or spreadsheet selections. See the production runbook for required
+OAuth scopes and provider APIs; older accounts need reconnecting for picker
+permissions. Slack supports Send channel message; Sheets supports Append spreadsheet row.
+
+### Gmail receiving triggers
+
+Choose **Gmail** as the trigger app, then select an event and sign in with Google
+in Setup. The searchable event menu supports New Attachment, New Conversation,
+New Email, New Email Matching Search, New Label, New Labeled Conversation,
+New Labeled Email, and New Starred Email. Configure loads labels from the selected
+account and accepts Gmail search syntax. Labeled events require a label; matching
+search requires a query. New Label goes directly from Setup to Test.
+
+Test reads existing samples without running actions or advancing the published
+cursor. Attachment records contain file metadata, not downloaded file contents.
+Gmail receiving is separate from the Email action, which continues to send via SMTP.
+
+For actions, choose **Gmail** and sign in with Google in Setup. Gmail supports
+label changes, archiving, trash, drafts, replies, forwarding, sending, conversation
+retrieval, email search, and attachment lookup. Configure loads labels and messages
+from that account; message search accepts Gmail queries and searches the mailbox.
+Replies target a selected message. Write events require reconnecting accounts
+that previously granted only read access. Test shows the configured input and
+requires confirmation before making a real change. **Email (SMTP)** uses a mail
+server and has a separate mail icon; its Setup offers a shortcut to Gmail that
+preserves the recipient, subject, and body while requiring Google account selection.
+
+Publishing establishes a Gmail history/label baseline. The sweeper checks at least
+60 seconds apart and drains paginated backlogs more quickly. Per-version database
+checkpoints, expiring fenced leases, and atomic run/steps/outbox writes prevent
+cursor advancement without durable runs. Message, thread, attachment, or label
+identities deduplicate repeated observations within the published version. New
+mail events accept mail received after publication and within the last hour;
+newly labeled events can include older mail. Star events accept messages received
+within two days. Current label/search membership is checked when polling: a label
+added and removed before the poll may produce no run. Gmail history expiry stops
+polling with a visible workflow error; republishing starts a fresh baseline and
+does not automatically recover missed history.
+
+Enable the **Gmail API**, configure `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`, and
+register `/api/v1/connections/oauth/gmail/callback` on the public app origin (for
+local Compose: `http://localhost:3000/api/v1/connections/oauth/gmail/callback`).
+Gmail uses a separate connection with `openid email gmail.readonly` and PKCE;
+existing Sheets sign-ins do not grant inbox access. Add development test users to
+the Google consent screen, and complete Google's verification requirements before
+customer access. The API and sweeper need the same connection encryption key and
+Google OAuth client configuration. Live Google consent must be completed by the user.
+
 Choose an app or trigger first in a standalone picker with no section tabs.
 After selection, the builder opens **Setup → Configure → Test**. Setup reviews
 the selected app/event and account; Configure contains fields and mappings. Later tabs and Continue
@@ -56,9 +117,34 @@ buttons stay locked until preceding sections are complete. Webhooks use
 | Solana | Devnet wallet                    | Destination, amount              | Transfer devnet SOL |
 | Jona   | Tier/model or BYOK connection    | Instructions, input              | Generate text       |
 
-Schedule/polling triggers configure their interval and polling URL. Trigger
-testing selects representative JSON or a captured webhook record. Manual samples
-prepare mappings and do not claim to verify webhook/polling delivery.
+Webhooks by FlowForge provides a searchable event picker with Instant/Polling
+badges and paired chevrons. Catch Hook parses JSON (or GET query parameters),
+with optional dot-separated child keys. Arrays fan out into separate durable
+runs, atomically, with a maximum of 50 objects per request. Catch Raw Hook exposes
+`rawBody`, safe `headers`, `method`, and `query`; request bodies must be UTF-8.
+GET, POST, and PUT are supported. HEAD does not trigger runs. Body size remains
+256 KB by default. Authentication and signature headers are excluded from raw
+records; webhook tokens and query strings are excluded from ingress logs.
+
+Retrieve Poll performs bounded GET requests to public HTTPS JSON endpoints.
+Configure the record Key, optional Deduplication Key, interval (10?86,400 seconds),
+saved HTTP authentication, and header rows. Private/link-local addresses,
+credential-bearing URLs, and redirects are rejected; DNS is validated and pinned
+for the TLS request. Responses are limited to 256 KB, 50 records, and a 10-second
+HTTP timeout. XML/XPath is not supported. Secrets belong in encrypted HTTP
+connections, rather than header rows. Record identities deduplicate across polls
+for each published version. Polling and scheduling use published trigger snapshots,
+so draft edits do not alter running versions.
+
+Trigger testing creates an expiring, isolated session without publishing or
+executing actions. A trigger-only draft can be created before configuring actions,
+but cannot be published until it has an action. Test webhook URLs last ten minutes.
+The editor listens for real requests and offers captured records for mapping.
+Polling tests fetch the actual endpoint once and show the selected records.
+There are 30 trigger sessions per workflow owner per day; retries of the same
+session request are idempotent. Capture retention is bounded to 100 records per
+workflow, with expiry. Manual JSON samples remain an explicit alternative and do
+not verify delivery. Schedule samples prepare mappings without waiting for a tick.
 
 Changing app/account, fields, trigger samples, or earlier action settings
 invalidates affected reviews and test outputs. Inspecting unchanged settings
@@ -192,7 +278,7 @@ an Email recipient can be `{customer.email}`, and a message can contain `Hi {cus
 
 ## Webhook security and idempotency
 
-Each workflow receives an unguessable webhook token. The dashboard displays the complete URL; the former user-ID URL is no longer accepted. Clients may include an `Idempotency-Key` header (maximum 200 visible ASCII characters). Repeating a key for the same workflow returns success without creating another run. JSON webhook and API bodies are limited to 256 KiB by default.
+Each workflow receives an unguessable webhook token. The dashboard displays the complete URL; the former user-ID URL is no longer accepted. Clients may include an `Idempotency-Key` header (maximum 200 visible ASCII characters). Repeating a key for the same workflow returns success without creating another run, including requests that fan out into multiple records. JSON webhook and API bodies are limited to 256 KiB by default.
 
 ## Quality and operations
 
@@ -209,7 +295,7 @@ npm run check-types
 npm run build
 ```
 
-After the Compose stack is healthy, `npm run smoke` exercises account creation, Mailpit verification, cookie login, workflow creation, secure webhook ingestion, queue processing, email delivery, and logout. HTTP services return stable `{ error: { code, message }, requestId }` errors, propagate `X-Request-Id`, emit structured JSON logs, and redact credentials and webhook bodies.
+After the Compose stack is healthy, `npm run smoke` exercises account creation, email verification through Mailpit when required, cookie login, workflow creation, secure webhook ingestion, queue processing, email delivery, and logout. HTTP services return stable `{ error: { code, message }, requestId }` errors, propagate `X-Request-Id`, emit structured JSON logs, and redact credentials and webhook bodies.
 
 ## Production deployment
 
@@ -218,3 +304,15 @@ database-aware readiness probes, concurrency-safe OAuth token rotation, provider
 revocation, and backup/restore tooling. Follow the
 [production runbook](docs/production-runbook.md) for launch, rollback, monitoring,
 provider approval, and live integration acceptance.
+
+For signed GET hooks, compute `X-FlowForge-Signature` as `sha256=<HMAC-SHA256>`
+over the exact raw query string after `?`, including the `session` parameter for
+test URLs. POST and PUT signatures cover the original request body bytes.
+
+## Contributing integrations
+
+Integration code lives in `packages/connectors/src/providers`, grouped by provider
+and service (for example, `google/gmail` and `google/sheets`). Start with
+[CONTRIBUTING.md](CONTRIBUTING.md), the [architecture](docs/connector-architecture.md),
+and the [connector development guide](docs/connector-development.md).
+Use `npm run connector:create -- --provider acme --service crm --dry-run` to preview a new service scaffold.

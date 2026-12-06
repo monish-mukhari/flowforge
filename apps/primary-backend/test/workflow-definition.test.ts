@@ -6,6 +6,16 @@ import {
 } from "../src/workflow-definition";
 
 describe("workflow definitions", () => {
+  it("does not publish a trigger-test draft that has no configured actions", () => {
+    expect(() =>
+      createDefinitionSnapshot({
+        name: "Trigger-only draft",
+        description: null,
+        trigger: { triggerId: "webhook", metadata: {} },
+        actions: [],
+      }),
+    ).toThrow("Add and configure an action");
+  });
   it("records Gemini provider and model in published snapshots", () => {
     const snapshot = createDefinitionSnapshot({
       name: "Gemini summary",

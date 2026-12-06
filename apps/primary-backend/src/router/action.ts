@@ -12,7 +12,9 @@ router.get(
   "/available",
   authMiddleware,
   asyncRoute(async (_req, res) => {
-    const availableActions = connectorRegistry.map(publicConnectorContract);
+    const availableActions = connectorRegistry
+      .filter((connector) => !connector.triggerOnly)
+      .map(publicConnectorContract);
 
     return res.json({
       availableActions,
@@ -25,7 +27,9 @@ router.get(
   authMiddleware,
   asyncRoute(async (_req, res) => {
     return res.json({
-      connectors: connectorRegistry.map(publicConnectorContract),
+      connectors: connectorRegistry
+        .filter((connector) => !connector.triggerOnly)
+        .map(publicConnectorContract),
     });
   }),
 );
