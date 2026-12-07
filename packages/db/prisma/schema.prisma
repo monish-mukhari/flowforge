@@ -53,6 +53,8 @@ model User {
   createdAt               DateTime                 @default(now()) @map("created_at")
   updatedAt               DateTime                 @updatedAt @map("updated_at")
   zaps                    Zap[]
+  workflowFavorites       WorkflowFavorite[]
+  workflowTemplates       WorkflowTemplate[]
   sessions                AuthSession[]
   emailVerificationTokens EmailVerificationToken[]
   passwordResetTokens     PasswordResetToken[]
@@ -174,10 +176,34 @@ model Zap {
   organizationId   String?              @map("organization_id")
   organization     Organization?        @relation(fields: [organizationId], references: [id], onDelete: SetNull)
   publishApprovals PublishApproval[]
+  favorites        WorkflowFavorite[]
 
   @@index([userId])
   @@index([userId, status, updatedAt])
   @@index([organizationId, status, updatedAt])
+}
+
+model WorkflowFavorite {
+  userId Int @map("user_id")
+  zapId String @map("zap_id")
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  zap Zap @relation(fields: [zapId], references: [id], onDelete: Cascade)
+
+  @@id([userId, zapId])
+  @@index([zapId])
+}
+
+model WorkflowTemplate {
+  id String @id @default(uuid())
+  userId Int @map("user_id")
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name String
+  description String?
+  definition Json
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  @@index([userId, updatedAt])
 }
 
 model WorkflowVersion {

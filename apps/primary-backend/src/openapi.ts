@@ -111,6 +111,44 @@ export const openApiDocument = {
         security: [{ cookieAuth: [] }],
       },
     },
+    "/zap/{zapId}/template": {
+      post: {
+        tags: ["Workflows"],
+        summary: "Save a private custom template from a workflow",
+        security: [{ cookieAuth: [] }],
+      },
+    },
+    "/templates": {
+      get: {
+        tags: ["Workflows"],
+        summary: "List your custom templates",
+        security: [{ cookieAuth: [] }],
+      },
+    },
+    "/templates/{templateId}": {
+      get: {
+        tags: ["Workflows"],
+        summary: "Read your custom template",
+        security: [{ cookieAuth: [] }],
+      },
+      patch: {
+        tags: ["Workflows"],
+        summary: "Edit your template name and description",
+        security: [{ cookieAuth: [] }],
+      },
+      delete: {
+        tags: ["Workflows"],
+        summary: "Delete your custom template",
+        security: [{ cookieAuth: [] }],
+      },
+    },
+    "/templates/{templateId}/use": {
+      post: {
+        tags: ["Workflows"],
+        summary: "Create a new draft from your custom template",
+        security: [{ cookieAuth: [] }],
+      },
+    },
     "/zap/{zapId}/publish": {
       post: {
         tags: ["Workflows"],
@@ -228,7 +266,8 @@ export const openApiDocument = {
     "/connections": {
       get: {
         tags: ["Connections"],
-        summary: "List the signed-in user's reusable connections without secrets",
+        summary:
+          "List the signed-in user's reusable connections without secrets",
         security: [{ cookieAuth: [] }],
       },
       post: {

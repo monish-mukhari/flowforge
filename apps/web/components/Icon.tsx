@@ -34,6 +34,15 @@ import {
   Check,
   Building2,
   Link as LinkIcon,
+  Star,
+  EllipsisVertical,
+  Pencil,
+  Download,
+  Upload,
+  Settings,
+  UserRound,
+  ShieldCheck,
+  ArrowLeft,
 } from "lucide-react";
 
 const icons = {
@@ -77,6 +86,15 @@ const icons = {
   building: Building2,
   email: Mail,
   link: LinkIcon,
+  star: Star,
+  more: EllipsisVertical,
+  rename: Pencil,
+  download: Download,
+  upload: Upload,
+  settings: Settings,
+  profile: UserRound,
+  security: ShieldCheck,
+  back: ArrowLeft,
 };
 export type IconName = keyof typeof icons;
 

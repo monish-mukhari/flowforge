@@ -1,3 +1,16 @@
+export type CustomTemplate = {
+  id: string;
+  name: string;
+  description: string | null;
+  createdAt: string;
+  updatedAt: string;
+  definition: {
+    trigger: string;
+    triggerMetadata: Record<string, unknown>;
+    actions: { id: string; metadata: Record<string, unknown> }[];
+  };
+};
+
 export type AppOption = {
   id: string;
   name: string;
@@ -50,6 +63,8 @@ export type Zap = {
   name: string;
   description: string | null;
   status: "DRAFT" | "PUBLISHED" | "PAUSED" | "ARCHIVED";
+  activation?: { ready: boolean; reason: string | null };
+  isFavorite?: boolean;
   publishedVersion: number | null;
   publishedAt: string | null;
   pausedAt: string | null;

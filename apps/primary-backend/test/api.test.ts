@@ -3,6 +3,30 @@ import request from "supertest";
 import { app } from "../src/index";
 
 describe("primary API security contract", () => {
+  it("requires authentication to access or use custom templates", async () => {
+    expect((await request(app).get("/api/v1/templates")).status).toBe(401);
+    expect(
+      (await request(app).post(`/api/v1/templates/${crypto.randomUUID()}/use`))
+        .status,
+    ).toBe(401);
+  });
+  it("requires a session for profile edits and password changes", async () => {
+    expect(
+      (
+        await request(app)
+          .patch("/api/v1/user/profile")
+          .send({ name: "Updated Name" })
+      ).status,
+    ).toBe(401);
+    expect(
+      (
+        await request(app).post("/api/v1/user/change-password").send({
+          currentPassword: "old-secure-password",
+          newPassword: "new-secure-password",
+        })
+      ).status,
+    ).toBe(401);
+  });
   it("requires authentication before creating trigger-only drafts or trigger tests", async () => {
     const id = crypto.randomUUID();
     expect(

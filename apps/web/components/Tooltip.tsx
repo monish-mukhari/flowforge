@@ -10,6 +10,7 @@ import {
   type ReactElement,
 } from "react";
 import { createPortal } from "react-dom";
+import { usePathname } from "next/navigation";
 
 /** Compact, themed hints for icon controls, available to pointer and keyboard users. */
 export function Tooltip({
@@ -24,9 +25,14 @@ export function Tooltip({
   disabled?: boolean;
 }) {
   const id = useId();
+  const pathname = usePathname();
   const trigger = useRef<HTMLSpanElement>(null);
   const bubble = useRef<HTMLSpanElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hovered = useRef(false);
+  const keyboardFocused = useRef(false);
+  const enabled = useRef(!disabled);
+  enabled.current = !disabled;
   const [open, setOpen] = useState(false);
   const [position, setPosition] = useState({ left: 0, top: 0, above: false });
   function close() {
@@ -35,11 +41,16 @@ export function Tooltip({
     setOpen(false);
   }
   function show() {
-    if (disabled) return;
+    if (!enabled.current) return;
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => {
-      if (!trigger.current) return;
-      setOpen(true);
+      timer.current = null;
+      if (
+        trigger.current &&
+        enabled.current &&
+        (hovered.current || keyboardFocused.current)
+      )
+        setOpen(true);
     }, 300);
   }
   useEffect(
@@ -49,20 +60,53 @@ export function Tooltip({
     [],
   );
   useEffect(() => {
-    if (!open) return;
-    const dismiss = () => setOpen(false);
+    hovered.current = false;
+    keyboardFocused.current = false;
+    close();
+  }, [disabled, pathname]);
+  useEffect(() => {
+    const dismiss = () => {
+      hovered.current = false;
+      keyboardFocused.current = false;
+      close();
+    };
     const escape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
+      if (event.key === "Escape") dismiss();
+    };
+    const visibility = () => {
+      if (document.hidden) dismiss();
+    };
+    const pointerMove = (event: PointerEvent) => {
+      if (!hovered.current) return;
+      const rect = trigger.current?.getBoundingClientRect();
+      if (
+        !rect ||
+        event.clientX < rect.left ||
+        event.clientX > rect.right ||
+        event.clientY < rect.top ||
+        event.clientY > rect.bottom
+      ) {
+        hovered.current = false;
+        if (!keyboardFocused.current) close();
+      }
     };
     window.addEventListener("scroll", dismiss, true);
     window.addEventListener("resize", dismiss);
+    window.addEventListener("blur", dismiss);
     window.addEventListener("keydown", escape);
+    document.addEventListener("pointerdown", dismiss, true);
+    document.addEventListener("pointermove", pointerMove, { passive: true });
+    document.addEventListener("visibilitychange", visibility);
     return () => {
       window.removeEventListener("scroll", dismiss, true);
       window.removeEventListener("resize", dismiss);
+      window.removeEventListener("blur", dismiss);
       window.removeEventListener("keydown", escape);
+      document.removeEventListener("pointerdown", dismiss, true);
+      document.removeEventListener("pointermove", pointerMove);
+      document.removeEventListener("visibilitychange", visibility);
     };
-  }, [open]);
+  }, []);
   useLayoutEffect(() => {
     if (!open || disabled || !bubble.current || !trigger.current) return;
     const anchor = trigger.current.getBoundingClientRect();
@@ -86,13 +130,31 @@ export function Tooltip({
       ref={trigger}
       className={`ui-tooltip-trigger ${className}`}
       onPointerEnter={(event) => {
-        if (event.pointerType !== "touch") show();
+        if (event.pointerType !== "touch") {
+          hovered.current = true;
+          show();
+        }
       }}
-      onPointerLeave={close}
-      onFocus={show}
-      onBlur={close}
-      onPointerDown={close}
-      onClick={close}
+      onPointerLeave={() => {
+        hovered.current = false;
+        if (!keyboardFocused.current) close();
+      }}
+      onFocus={(event) => {
+        keyboardFocused.current = event.target.matches(":focus-visible");
+        if (keyboardFocused.current) show();
+      }}
+      onBlur={() => {
+        keyboardFocused.current = false;
+        close();
+      }}
+      onPointerDown={() => {
+        keyboardFocused.current = false;
+        close();
+      }}
+      onClick={() => {
+        keyboardFocused.current = false;
+        close();
+      }}
     >
       {cloneElement(children, {
         "aria-describedby": visible

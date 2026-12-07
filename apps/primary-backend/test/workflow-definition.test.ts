@@ -3,9 +3,50 @@ import { HttpError } from "../src/errors";
 import {
   createDefinitionSnapshot,
   validateConnectorConfiguration,
+  workflowActivationReadiness,
 } from "../src/workflow-definition";
 
 describe("workflow definitions", () => {
+  const configuredWorkflow = {
+    name: "Configured workflow",
+    description: null,
+    trigger: { triggerId: "webhook", metadata: {} },
+    actions: [
+      {
+        actionId: "email",
+        metadata: { email: "{customer.email}", body: "Hello" },
+        sortingOrder: 0,
+      },
+    ],
+  };
+
+  it("only allows fully configured workflows to be activated", () => {
+    expect(workflowActivationReadiness(configuredWorkflow)).toEqual({
+      ready: true,
+      reason: null,
+    });
+    for (const workflow of [
+      { ...configuredWorkflow, trigger: null },
+      { ...configuredWorkflow, actions: [] },
+      {
+        ...configuredWorkflow,
+        trigger: { triggerId: "schedule", metadata: { intervalSeconds: -1 } },
+      },
+      {
+        ...configuredWorkflow,
+        actions: [
+          { actionId: "email", metadata: { email: "" }, sortingOrder: 0 },
+        ],
+      },
+    ]) {
+      expect(workflowActivationReadiness(workflow)).toMatchObject({
+        ready: false,
+        reason: expect.any(String),
+      });
+      expect(() => createDefinitionSnapshot(workflow)).toThrow();
+    }
+  });
+
   it("does not publish a trigger-test draft that has no configured actions", () => {
     expect(() =>
       createDefinitionSnapshot({

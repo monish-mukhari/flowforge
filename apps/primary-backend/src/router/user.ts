@@ -6,6 +6,8 @@ import {
   SignupSchema,
   SigninSchema,
   TokenSchema,
+  ProfileUpdateSchema,
+  ChangePasswordSchema,
 } from "../types";
 import prisma from "@repo/db/client";
 import {
@@ -286,6 +288,56 @@ router.get(
       select: { name: true, email: true, emailVerifiedAt: true },
     });
     return res.json({ user });
+  }),
+);
+
+router.patch(
+  "/profile",
+  authMiddleware,
+  asyncRoute(async (req, res) => {
+    const { name } = ProfileUpdateSchema.parse(req.body);
+    const user = await prisma.user.update({
+      where: { id: req.userId! },
+      data: { name },
+      select: { name: true, email: true, emailVerifiedAt: true },
+    });
+    res.json({ user });
+  }),
+);
+
+router.post(
+  "/change-password",
+  authMiddleware,
+  asyncRoute(async (req, res) => {
+    const { currentPassword, newPassword } = ChangePasswordSchema.parse(
+      req.body,
+    );
+    const user = await prisma.user.findUnique({ where: { id: req.userId! } });
+    if (!user || !(await verifyPassword(user.passwordHash, currentPassword)))
+      throw new HttpError(
+        400,
+        "CURRENT_PASSWORD_INCORRECT",
+        "Your current password is incorrect",
+      );
+    const passwordHash = await hashPassword(newPassword);
+    await prisma.$transaction([
+      prisma.user.update({
+        where: { id: req.userId! },
+        data: { passwordHash },
+      }),
+      prisma.authSession.updateMany({
+        where: {
+          userId: req.userId!,
+          revokedAt: null,
+          ...(req.sessionId ? { id: { not: req.sessionId } } : {}),
+        },
+        data: { revokedAt: new Date() },
+      }),
+      prisma.passwordResetToken.deleteMany({ where: { userId: req.userId! } }),
+    ]);
+    res.json({
+      message: "Password changed. Your other sessions have been signed out.",
+    });
   }),
 );
 

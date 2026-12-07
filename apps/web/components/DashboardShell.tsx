@@ -8,10 +8,13 @@ import { WorkspaceSearch } from "./WorkspaceSearch";
 import { Icon } from "./Icon";
 import { SectionIcon } from "./SectionIcon";
 import { Brand } from "./Brand";
+import { CreateWorkflowMenu } from "./CreateWorkflowMenu";
 import { api } from "../lib/api";
+import { APPEARANCE_UPDATED_EVENT, setAppearance } from "../lib/appearance";
 
 export function DashboardShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const inSettings = pathname.startsWith("/settings");
   const router = useRouter();
   const isActive = (href: string) =>
     href === "/dashboard"
@@ -33,23 +36,32 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
     );
   }, []);
   useEffect(() => {
-    setDarkMode(!document.documentElement.classList.contains("light"));
+    const update = () =>
+      setDarkMode(!document.documentElement.classList.contains("light"));
+    update();
+    window.addEventListener(APPEARANCE_UPDATED_EVENT, update);
+    return () => window.removeEventListener(APPEARANCE_UPDATED_EVENT, update);
   }, []);
   useEffect(() => {
     let active = true;
-    void api
-      .get("/api/v1/user/")
-      .then((response) => {
-        if (!active) return;
-        const name = String(response.data.user?.name ?? "").trim();
-        const email = String(response.data.user?.email ?? "").trim();
-        setUser({ name: name || "Your account", email });
-        const identity = name || email;
-        if (identity) setUserInitial(identity.charAt(0).toUpperCase());
-      })
-      .catch(() => undefined);
+    const loadUser = () => {
+      void api
+        .get("/api/v1/user/")
+        .then((response) => {
+          if (!active) return;
+          const name = String(response.data.user?.name ?? "").trim();
+          const email = String(response.data.user?.email ?? "").trim();
+          setUser({ name: name || "Your account", email });
+          const identity = name || email;
+          if (identity) setUserInitial(identity.charAt(0).toUpperCase());
+        })
+        .catch(() => undefined);
+    };
+    loadUser();
+    window.addEventListener("flowforge:profile-updated", loadUser);
     return () => {
       active = false;
+      window.removeEventListener("flowforge:profile-updated", loadUser);
     };
   }, []);
 
@@ -83,15 +95,36 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
       setSigningOut(false);
     }
   }
-  const sections = [
-    ["/dashboard", "workflow", "My workflows"],
-    ["/runs", "history", "Run history"],
-    ["/connections", "connections", "Connections"],
-    ["/jona", "spark", "Jona AI"],
-    ["/templates", "templates", "Templates"],
-    ["/crypto", "crypto", "Crypto settings"],
-    ["/workspace", "workspace", "Workspace"],
-  ] as const;
+  const sections = inSettings
+    ? ([
+        ["/settings/profile", "profile", "My profile"],
+        ["/settings/security", "security", "Security"],
+        ["/settings/appearance", "sun", "Appearance"],
+      ] as const)
+    : ([
+        ["/dashboard", "workflow", "My workflows"],
+        ["/favorites", "star", "Favorites"],
+        ["/runs", "history", "Run history"],
+        ["/connections", "connections", "Connections"],
+        ["/jona", "spark", "Jona AI"],
+        ["/templates", "templates", "Templates"],
+        ["/crypto", "crypto", "Crypto settings"],
+        ["/workspace", "workspace", "Workspace"],
+      ] as const);
+  const mobileSections = inSettings
+    ? ([
+        ["/dashboard", "workflow", "Workflows"],
+        ["/settings/profile", "profile", "Profile"],
+        ["/settings/security", "security", "Security"],
+        ["/settings/appearance", "sun", "Appearance"],
+      ] as const)
+    : ([
+        ["/dashboard", "workflow", "Workflows"],
+        ["/runs", "history", "Runs"],
+        ["/connections", "connections", "Connect"],
+        ["/templates", "templates", "Templates"],
+        ["/workspace", "workspace", "Team"],
+      ] as const);
   return (
     <div className="app-shell min-h-screen bg-background [font-family:var(--font-geist-sans)]">
       <header className="shell-header">
@@ -117,13 +150,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
         </div>
         <WorkspaceSearch />
         <div className="shell-header-actions">
-          <Link
-            href="/zap/create"
-            className="shell-icon-button md:hidden"
-            aria-label="Create workflow"
-          >
-            <Icon name="plus" size={20} />
-          </Link>
+          <CreateWorkflowMenu variant="icon" />
           <Tooltip
             label={darkMode ? "Light appearance" : "Dark appearance"}
             className="hidden sm:inline-flex"
@@ -134,15 +161,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
               onClick={() => {
                 const nextDarkMode = !darkMode;
                 setDarkMode(nextDarkMode);
-                document.documentElement.classList.toggle("dark", nextDarkMode);
-                document.documentElement.classList.toggle(
-                  "light",
-                  !nextDarkMode,
-                );
-                window.localStorage.setItem(
-                  "flowforge-dark-mode",
-                  String(nextDarkMode),
-                );
+                setAppearance(nextDarkMode);
               }}
               aria-label={
                 darkMode ? "Switch to light mode" : "Switch to dark mode"
@@ -235,21 +254,12 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                 </div>
                 <Link
                   role="menuitem"
-                  href="/workspace"
+                  href="/settings/profile"
                   className="profile-menu-item"
                   onClick={() => setProfileOpen(false)}
                 >
-                  <Icon name="workspace" />
-                  Workspace settings
-                </Link>
-                <Link
-                  role="menuitem"
-                  href="/crypto"
-                  className="profile-menu-item"
-                  onClick={() => setProfileOpen(false)}
-                >
-                  <Icon name="crypto" />
-                  Crypto settings
+                  <Icon name="settings" />
+                  Settings
                 </Link>
                 <button
                   role="menuitem"
@@ -276,14 +286,23 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
         className="app-sidebar"
         aria-label="Workspace navigation"
       >
-        <Link
-          href="/zap/create"
-          className="button button-primary sidebar-create"
-          aria-label="Create workflow"
-        >
-          <Icon name="plus" size={18} />
-          <span className="sidebar-label">Create</span>
-        </Link>
+        {inSettings ? (
+          <Link
+            href="/dashboard"
+            className="sidebar-link"
+            aria-label="Back to workflows"
+          >
+            <Icon name="back" />
+            <span className="sidebar-label">Back to workflows</span>
+          </Link>
+        ) : (
+          <CreateWorkflowMenu variant="sidebar" />
+        )}
+        {inSettings && (
+          <p className="sidebar-label mt-5 px-3 text-xs font-medium uppercase tracking-wide text-subtle">
+            Settings
+          </p>
+        )}
         <nav className="sidebar-nav">
           {sections.map(([href, icon, label]) => (
             <Link
@@ -300,16 +319,11 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
         </nav>
       </aside>
       <div className="app-body">{children}</div>
-      <nav className="fixed inset-x-3 bottom-3 z-30 grid grid-cols-5 rounded-lg border border-border bg-surface/95 p-1.5 shadow-none backdrop-blur-xl md:hidden">
-        {(
-          [
-            ["/dashboard", "workflow", "Workflows"],
-            ["/runs", "history", "Runs"],
-            ["/connections", "connections", "Connect"],
-            ["/templates", "templates", "Templates"],
-            ["/workspace", "workspace", "Team"],
-          ] as const
-        ).map(([href, icon, label]) => (
+      <nav
+        aria-label={inSettings ? "Settings navigation" : "Main navigation"}
+        className={`fixed inset-x-3 bottom-3 z-30 grid ${inSettings ? "grid-cols-4" : "grid-cols-5"} rounded-lg border border-border bg-surface/95 p-1.5 shadow-none backdrop-blur-xl md:hidden`}
+      >
+        {mobileSections.map(([href, icon, label]) => (
           <Link
             key={href}
             href={href}

@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { Select } from "../../components/Select";
 import { PageHeader } from "../../components/PageHeader";
 import { DashboardShell } from "../../components/DashboardShell";
@@ -28,6 +29,16 @@ const emptyMetrics: RunMetrics = {
 };
 
 export default function RunHistoryPage() {
+  return (
+    <Suspense>
+      <RunHistoryContent />
+    </Suspense>
+  );
+}
+
+function RunHistoryContent() {
+  const searchParams = useSearchParams();
+  const workflowId = searchParams.get("workflowId");
   const [runs, setRuns] = useState<WorkflowRun[]>([]);
   const [summary, setSummary] = useState<Record<string, number>>({});
   const [metrics, setMetrics] = useState<RunMetrics>(emptyMetrics);
@@ -50,11 +61,12 @@ export default function RunHistoryPage() {
       sort,
     });
     if (filter) params.set("status", filter);
+    if (workflowId) params.set("workflowId", workflowId);
     if (search.trim()) params.set("search", search.trim());
     if (from) params.set("from", new Date(`${from}T00:00:00`).toISOString());
     if (to) params.set("to", new Date(`${to}T23:59:59.999`).toISOString());
     return params.toString();
-  }, [filter, from, page, search, sort, to]);
+  }, [filter, from, page, search, sort, to, workflowId]);
 
   useEffect(() => {
     let active = true;
@@ -124,6 +136,14 @@ export default function RunHistoryPage() {
     <DashboardShell>
       <main className="workspace-page">
         <PageHeader title="Run history" />
+        {workflowId && (
+          <p className="mt-3 text-sm text-secondary">
+            Showing runs for the selected workflow.{" "}
+            <Link href="/runs" className="text-accent-ink hover:underline">
+              View all runs
+            </Link>
+          </p>
+        )}
 
         {error && (
           <div className="mt-6 rounded-lg border border-danger-border bg-danger-soft p-4 text-sm text-danger">

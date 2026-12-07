@@ -9,7 +9,10 @@ import {
 } from "@repo/connectors/providers/google/sheets/trigger";
 import { ProviderActionError } from "@repo/connectors/shared/http-client";
 import { actionEvent, missingScopes } from "@repo/connectors/catalog";
-import { GmailClient, GmailError } from "@repo/connectors/providers/google/gmail/client";
+import {
+  GmailClient,
+  GmailError,
+} from "@repo/connectors/providers/google/gmail/client";
 import { gmailConnection, gmailAccessToken } from "@repo/db/gmail-connection";
 import { Router } from "express";
 import { aiActionSchema } from "@repo/ai/contract";
@@ -28,6 +31,7 @@ import {
 } from "../types";
 import {
   createDefinitionSnapshot,
+  workflowActivationReadiness,
   validateConnectorConfiguration,
   validateTriggerConfiguration,
   type WorkflowActionInput,
@@ -37,6 +41,8 @@ import { calculateRunMetrics } from "../run-metrics";
 import { pollRecords } from "@repo/workflow/polling";
 import { pollingAuthentication } from "@repo/db/polling-auth";
 import { redactRunData } from "../run-redaction";
+import { templateDefinition } from "../workflow-template";
+import { TemplateDetailsSchema } from "./templates";
 
 async function checkedPollingAuthentication(
   userId: number,
@@ -885,11 +891,15 @@ router.get(
           : []),
       ],
       ...(query.status ? { status: query.status } : {}),
+      ...(query.favorite === "true" ? { favorites: { some: { userId } } } : {}),
     };
     const [zaps, total, memberships] = await Promise.all([
       prisma.zap.findMany({
         where,
-        include: workflowInclude,
+        include: {
+          ...workflowInclude,
+          favorites: { where: { userId }, select: { userId: true } },
+        },
         orderBy: { updatedAt: "desc" },
         skip: (query.page - 1) * query.pageSize,
         take: query.pageSize,
@@ -907,7 +917,7 @@ router.get(
       ]),
     );
     return res.json({
-      zaps: zaps.map((zap) => {
+      zaps: zaps.map(({ favorites, ...zap }) => {
         const accessRole =
           zap.userId === userId
             ? "OWNER"
@@ -921,6 +931,8 @@ router.get(
               ? zap.webhookSecret
               : "",
           accessRole,
+          isFavorite: favorites.length > 0,
+          activation: workflowActivationReadiness(zap),
         };
       }),
       pagination: {
@@ -930,6 +942,25 @@ router.get(
         totalPages: Math.ceil(total / query.pageSize),
       },
     });
+  }),
+);
+
+router.post(
+  "/:zapId/template",
+  authMiddleware,
+  asyncRoute(async (req, res) => {
+    const { zapId } = ZapIdSchema.parse(req.params);
+    const input = TemplateDetailsSchema.parse(req.body);
+    const source = await findOwnedWorkflow(req.userId!, zapId, "VIEWER");
+    const template = await prisma.workflowTemplate.create({
+      data: {
+        userId: req.userId!,
+        name: input.name,
+        description: input.description ?? null,
+        definition: templateDefinition(source),
+      },
+    });
+    res.status(201).json({ template });
   }),
 );
 
@@ -957,13 +988,37 @@ router.get(
   }),
 );
 
+router.put(
+  "/:zapId/favorite",
+  authMiddleware,
+  asyncRoute(async (req, res) => {
+    const userId = req.userId!;
+    const { zapId } = ZapIdSchema.parse(req.params);
+    const { favorite } = z
+      .object({ favorite: z.boolean() })
+      .strict()
+      .parse(req.body);
+    await findOwnedWorkflow(userId, zapId, "VIEWER");
+    if (favorite) {
+      await prisma.workflowFavorite.upsert({
+        where: { userId_zapId: { userId, zapId } },
+        create: { userId, zapId },
+        update: {},
+      });
+    } else {
+      await prisma.workflowFavorite.deleteMany({ where: { userId, zapId } });
+    }
+    res.json({ isFavorite: favorite });
+  }),
+);
+
 router.post(
   "/import",
   authMiddleware,
   asyncRoute(async (req, res) => {
     const input = z
       .object({
-        version: z.number().int().default(1),
+        version: z.literal(1).default(1),
         workflow: z.object({
           name: z.string().trim().min(1).max(120),
           description: z.string().max(1000).nullable().optional(),
@@ -1003,6 +1058,7 @@ router.post(
         data: {
           userId: req.userId!,
           name: createInput.name,
+          status: "DRAFT",
           description: createInput.description,
           triggerId: "",
           webhookSecret: randomBytes(32).toString("base64url"),
@@ -1050,6 +1106,23 @@ router.patch(
         "WORKFLOW_ARCHIVED",
         "Archived workflows cannot be edited",
       );
+    // Metadata edits must also work for incomplete drafts.
+    if (!input.availableTriggerId && !input.triggerMetadata && !input.actions) {
+      const zap = await prisma.zap.update({
+        where: { id: zapId },
+        data: {
+          ...(input.name !== undefined ? { name: input.name } : {}),
+          ...(input.description !== undefined
+            ? { description: input.description }
+            : {}),
+          ...(input.requireSignature !== undefined
+            ? { requireSignature: input.requireSignature }
+            : {}),
+        },
+        include: workflowInclude,
+      });
+      return res.json({ zap });
+    }
     const triggerId = input.availableTriggerId ?? current.trigger?.triggerId;
     if (!triggerId)
       throw new HttpError(
@@ -1348,6 +1421,28 @@ router.post(
         "INVALID_WORKFLOW_STATE",
         "Only paused published workflows can be resumed",
       );
+    createDefinitionSnapshot(workflow);
+    await ensureAvailableConnectors(
+      userId,
+      workflow.trigger!.triggerId,
+      workflow.actions.map((action) => ({
+        availableActionId: action.actionId,
+        actionMetadata: action.metadata as Record<string, unknown>,
+      })),
+    );
+    const triggerMetadata = workflow.trigger!.metadata as Record<
+      string,
+      unknown
+    >;
+    if (workflow.trigger!.triggerId === "polling")
+      await checkedPollingAuthentication(
+        workflow.userId,
+        triggerMetadata.connectionId,
+      );
+    if (workflow.trigger!.triggerId === "gmail")
+      await checkedGmail(workflow.userId, triggerMetadata.connectionId);
+    if (workflow.trigger!.triggerId === "google-sheets")
+      await checkedSheets(workflow.userId, triggerMetadata.connectionId);
     const zap = await prisma.zap.update({
       where: { id: zapId },
       data: { status: "PUBLISHED", pausedAt: null },

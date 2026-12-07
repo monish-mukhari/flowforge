@@ -34,7 +34,7 @@ import { AppIcon } from "../../../components/AppIcon";
 import { api, getErrorMessage } from "../../../lib/api";
 import type { AppConnection, AppOption, Zap } from "../../../lib/types";
 import { insertItem, reorderItem } from "../../../lib/workflow-order";
-import { starterTemplates } from "../../../lib/templates";
+import { starterTemplates, builderMetadata } from "../../../lib/templates";
 
 type DraftAction = {
   key: number;
@@ -140,11 +140,7 @@ function CreateZapContent() {
                 .map((action, index) => ({
                   key: index + 1,
                   app: action.type,
-                  metadata: Object.fromEntries(
-                    Object.entries(action.metadata ?? {}).map(
-                      ([key, value]) => [key, String(value)],
-                    ),
-                  ),
+                  metadata: builderMetadata(action.metadata ?? {}),
                 })),
             );
             setDirty(false);

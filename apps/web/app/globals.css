@@ -398,6 +398,11 @@
     color: rgb(var(--foreground));
     box-shadow: 0 1px 2px rgb(0 0 0 / 0.03);
   }
+  .app-shell nav.workflow-view-tabs a[aria-current="page"] {
+    border-color: transparent;
+    background: transparent;
+    box-shadow: none;
+  }
   .app-shell input,
   .app-shell textarea,
   .app-shell select {
@@ -741,7 +746,9 @@
     flex-shrink: 0;
   }
   :root[data-sidebar-collapsed="true"]
-    .app-sidebar:not(:hover):not(:has(:focus-visible))
+    .app-sidebar:not(:hover):not(:has(:focus-visible)):not(
+      :has(.sidebar-create[aria-expanded="true"])
+    )
     .sidebar-create {
     width: 36px;
     margin-inline: auto;
@@ -790,12 +797,17 @@
   :root[data-sidebar-collapsed="true"] .app-sidebar .sidebar-label {
     display: none;
   }
-  :root[data-sidebar-collapsed="true"] .app-sidebar:has(:focus-visible) {
+  :root[data-sidebar-collapsed="true"] .app-sidebar:has(:focus-visible),
+  :root[data-sidebar-collapsed="true"]
+    .app-sidebar:has(.sidebar-create[aria-expanded="true"]) {
     width: 248px;
     box-shadow: 10px 0 24px rgb(0 0 0 / 0.08);
   }
   :root[data-sidebar-collapsed="true"]
     .app-sidebar:has(:focus-visible)
+    .sidebar-label,
+  :root[data-sidebar-collapsed="true"]
+    .app-sidebar:has(.sidebar-create[aria-expanded="true"])
     .sidebar-label {
     display: inline;
   }

@@ -26,6 +26,19 @@ export const ResetPasswordSchema = z
     password: z.string().min(10).max(128),
   })
   .strict();
+export const ProfileUpdateSchema = z
+  .object({ name: z.string().trim().min(2).max(100) })
+  .strict();
+export const ChangePasswordSchema = z
+  .object({
+    currentPassword: z.string().min(1).max(128),
+    newPassword: z.string().min(10).max(128),
+  })
+  .strict()
+  .refine((value) => value.currentPassword !== value.newPassword, {
+    message: "Choose a different password from your current password",
+    path: ["newPassword"],
+  });
 const metadata = z.record(z.string(), z.unknown()).default({});
 const workflowName = z.string().trim().min(1).max(120);
 const workflowDescription = z.string().trim().max(1000).nullable();
@@ -65,6 +78,7 @@ export const ZapListQuerySchema = z
     pageSize: z.coerce.number().int().min(1).max(100).default(20),
     status: z.enum(["DRAFT", "PUBLISHED", "PAUSED", "ARCHIVED"]).optional(),
     search: z.string().trim().max(120).optional(),
+    favorite: z.enum(["true", "false"]).optional(),
   })
   .strict();
 export const ZapReorderSchema = z

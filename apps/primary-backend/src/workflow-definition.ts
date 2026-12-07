@@ -89,6 +89,12 @@ export function createDefinitionSnapshot(workflow: DefinitionSource) {
       "WORKFLOW_TRIGGER_REQUIRED",
       "Workflow must have a trigger before it can be published",
     );
+  validateConnectorConfiguration(
+    workflow.actions.map((action) => ({
+      availableActionId: action.actionId,
+      actionMetadata: action.metadata as Record<string, unknown>,
+    })),
+  );
   return {
     name: workflow.name,
     description: workflow.description,
@@ -109,4 +115,21 @@ export function createDefinitionSnapshot(workflow: DefinitionSource) {
       sortingOrder: action.sortingOrder,
     })),
   } satisfies Prisma.InputJsonObject;
+}
+
+export function workflowActivationReadiness(workflow: DefinitionSource) {
+  try {
+    createDefinitionSnapshot(workflow);
+    return { ready: true, reason: null };
+  } catch (error) {
+    if (!(error instanceof HttpError) && !(error instanceof z.ZodError))
+      throw error;
+    return {
+      ready: false,
+      reason:
+        error instanceof HttpError
+          ? error.message
+          : "Complete the workflow configuration before turning it on",
+    };
+  }
 }
