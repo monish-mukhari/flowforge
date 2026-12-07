@@ -1,8 +1,19 @@
 // Matching outline and solid navigation glyphs from Bootstrap Icons v1.11.3 (MIT).
 // https://github.com/twbs/icons/tree/v1.11.3/icons
+// Star and Jona AI glyphs use matching 16-unit navigation artwork.
 import type { IconName } from "./Icon";
 import { Icon } from "./Icon";
 const shapes = {
+  star: (
+    <path d="m8 .5 2.3 4.7 5.2.8-3.75 3.65.9 5.15L8 12.35 3.35 14.8l.9-5.15L.5 6l5.2-.8Z" />
+  ),
+  spark: (
+    <>
+      <rect x="1" y="1" width="6" height="6" rx="1.5" />
+      <path d="M3.5 7v3A2.5 2.5 0 0 0 6 12.5h3V11H6a1 1 0 0 1-1-1V7Z" />
+      <rect x="9" y="9" width="6" height="6" rx="1.5" />
+    </>
+  ),
   workflow: (
     <>
       <path
@@ -39,6 +50,22 @@ const shapes = {
   ),
 };
 const outlines = {
+  star: (
+    <path
+      d="m8 .5 2.3 4.7 5.2.8-3.75 3.65.9 5.15L8 12.35 3.35 14.8l.9-5.15L.5 6l5.2-.8Z"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1"
+      strokeLinejoin="round"
+    />
+  ),
+  spark: (
+    <g fill="none" stroke="currentColor" strokeWidth="1">
+      <rect x="1" y="1" width="6" height="6" rx="1.5" />
+      <path d="M4 7v3a2 2 0 0 0 2 2h3" />
+      <rect x="9" y="9" width="6" height="6" rx="1.5" />
+    </g>
+  ),
   workflow: (
     <>
       <path
