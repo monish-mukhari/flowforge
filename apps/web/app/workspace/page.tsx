@@ -220,22 +220,28 @@ export default function WorkspacePage() {
           </div>
         )}
         <div className="grid gap-6 xl:grid-cols-[240px_minmax(0,1fr)]">
-          <aside className="h-fit rounded-lg border border-border bg-surface p-3">
+          <aside className="h-fit min-w-0 rounded-lg border border-border bg-surface p-3">
             <div className="mb-2 px-3 text-xs font-medium uppercase tracking-[0.12em] text-subtle">
               Your workspaces
             </div>
-            {organizations.map((organization) => (
-              <button
-                key={organization.id}
-                onClick={() => setSelected(organization)}
-                className={`w-full rounded-lg px-3 py-3 text-left text-sm font-medium ${selected?.id === organization.id ? "bg-accent-soft text-accent-ink" : "hover:bg-background"}`}
-              >
-                {organization.name}
-                <span className="mt-1 block text-xs uppercase tracking-wide opacity-60">
-                  {organization.role}
-                </span>
-              </button>
-            ))}
+            <Select
+              label="Select workspace"
+              value={selected?.id ?? ""}
+              onChange={(id) =>
+                setSelected(
+                  organizations.find(
+                    (organization) => organization.id === id,
+                  ) ?? null,
+                )
+              }
+              options={organizations.map((organization) => ({
+                value: organization.id,
+                label: organization.name,
+                description: `Your access: ${organization.role.toLowerCase()}`,
+              }))}
+              placeholder="No workspaces yet"
+              className="w-full"
+            />
             <div className="mt-4 border-t border-surface-strong pt-4">
               <input
                 value={workspaceName}
