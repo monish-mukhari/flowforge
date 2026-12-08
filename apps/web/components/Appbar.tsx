@@ -12,6 +12,9 @@ export function Appbar() {
           <a href="#how-it-works" className="hover:text-foreground">
             How it works
           </a>
+          <a href="#business-use-cases" className="hover:text-foreground">
+            Business use cases
+          </a>
           <a href="#reliability" className="hover:text-foreground">
             Reliability
           </a>
@@ -23,10 +26,7 @@ export function Appbar() {
           >
             Log in
           </Link>
-          <Link
-            href="/signup"
-            className="button button-primary text-sm"
-          >
+          <Link href="/signup" className="button button-primary text-sm">
             Start free
           </Link>
         </div>

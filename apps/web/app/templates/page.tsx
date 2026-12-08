@@ -12,8 +12,17 @@ import { TemplateDialog } from "../../components/TemplateDialog";
 import { starterTemplates } from "../../lib/templates";
 import { api, getErrorMessage } from "../../lib/api";
 import type { CustomTemplate } from "../../lib/types";
+import { RequireSession } from "../../components/RequireSession";
 
 export default function TemplatesPage() {
+  return (
+    <RequireSession>
+      <TemplatesContent />
+    </RequireSession>
+  );
+}
+
+function TemplatesContent() {
   const router = useRouter();
   const [usingTemplate, setUsingTemplate] = useState<string | null>(null);
   const [templates, setTemplates] = useState<CustomTemplate[]>([]);
