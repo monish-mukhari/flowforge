@@ -532,14 +532,13 @@ function WorkflowTable({
                   className="workflow-name w-full min-w-0 max-w-full"
                   title={zap.name}
                 >
-                  <Icon name="workflow" size={17} className="text-accent-ink" />
+                  <Icon
+                    name="workflow"
+                    size={17}
+                    className="shrink-0 text-accent-ink"
+                  />
                   <span className="min-w-0 truncate">{zap.name}</span>
                 </Link>
-                {zap.description && (
-                  <p className="mt-1 max-w-full truncate pl-6 text-xs text-secondary">
-                    {zap.description}
-                  </p>
-                )}
               </td>
               <td>
                 <WorkflowToggle
@@ -631,10 +630,6 @@ function WorkflowCard({
           onToggle={onToggle}
         />
       </div>
-
-      <p className="mt-4 line-clamp-2 min-h-10 text-sm leading-5 text-secondary">
-        {zap.description || "No description added yet."}
-      </p>
 
       <div className="mt-4 flex min-h-10 items-center">
         <AppIconStrip

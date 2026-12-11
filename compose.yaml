@@ -81,6 +81,8 @@ services:
     command: ["npm", "run", "start", "--workspace=primary-backend"]
     environment:
       <<: *database-env
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       JONA_MANAGED_PROVIDERS: ${JONA_MANAGED_PROVIDERS:-gemini}
       JONA_MANAGED_TIERS: ${JONA_MANAGED_TIERS:-standard,prime,pro}
       PORT: 3002

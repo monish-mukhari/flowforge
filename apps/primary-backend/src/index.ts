@@ -18,6 +18,7 @@ import { connectionRouter } from "./router/connection";
 import prisma from "@repo/db/client";
 import { organizationRouter } from "./router/organization";
 import { templatesRouter } from "./router/templates";
+import { workflowGenerationsRouter } from "./router/workflow-generations";
 
 export const app = express();
 app.disable("x-powered-by");
@@ -89,6 +90,7 @@ app.use(
 
 app.use("/api/v1/zap", zapRouter);
 app.use("/api/v1/templates", templatesRouter);
+app.use("/api/v1/workflow-generations", workflowGenerationsRouter);
 
 app.use("/api/v1/action", actionRouter);
 app.use("/api/v1/jona", jonaRouter);

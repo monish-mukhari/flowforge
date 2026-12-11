@@ -43,6 +43,7 @@ import {
   UserRound,
   ShieldCheck,
   ArrowLeft,
+  PanelLeft,
 } from "lucide-react";
 
 const icons = {
@@ -95,6 +96,7 @@ const icons = {
   profile: UserRound,
   security: ShieldCheck,
   back: ArrowLeft,
+  panel: PanelLeft,
 };
 export type IconName = keyof typeof icons;
 

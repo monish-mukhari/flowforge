@@ -206,6 +206,72 @@ Model IDs, tiers, and limits are defined in the [AI contract](../packages/ai/src
 
 ## Templates and imports
 
+### Create a workflow with Jona
+
+Choose **Create > Create with Jona** or open **Jona AI**. FlowForge manages the
+agent model; the chat has no model or provider configuration. Describe the starting
+event, apps, and expected outcome in the flat composer. It expands horizontally
+with longer text and grows vertically up to 200 pixels before scrolling. Enter
+sends a message; Shift + Enter adds a new line. Never include passwords or API keys
+in chat.
+
+Starter suggestions remain visible until you send your first prompt. Messages appear immediately
+when sent; Jona replies with its icon and response. Supported replies create or
+revise the same private **unpublished** workflow in **My workflows**. Use **Review
+workflow** in Jona's reply to open the normal builder, configure app accounts, inspect mappings,
+test, and publish. Configuration remains in the workflow section.
+
+Chats are saved to your account. Beneath the Jona header, **Recents** sits beside
+the conversation, separated by a divider spanning the full height of the Jona
+section. The panel button in the Jona header collapses or restores the sidebar.
+Drag the divider to resize it, or focus it and use the left/right arrow keys.
+The sidebar width and collapsed state are remembered on this device. It lists previous
+conversations. Collapse or expand **Recents** with its arrow, and use **Show more**
+to load older chats. On smaller screens, open the history
+icon beside **New chat**. Selecting a chat restores its dialogue and associated
+workflow. **New chat** starts a fresh conversation without removing previous chats
+or workflows; it is saved once you send a prompt. Reloading a conversation link
+opens that same chat. Credits, model tiers, and usage live in **Settings > Jona AI & usage**.
+
+Hover over a chat in **Recents** to reveal its trash button (always visible on
+touch devices). Confirm **Delete chat** to remove its dialogue. Saved workflows
+remain in **My workflows**. A chat cannot be deleted while Jona is responding.
+
+Jona supports one trigger and up to ten sequential public connector actions.
+Unsupported apps and ambiguous requests receive clarification instead of silently
+substituting integrations. Internal loops and branching, and exact clock-time or
+time-zone schedules, are not generated in this release. Existing account selections
+are retained for matching connectors and events; new steps need configuration.
+Always test generated mappings against real trigger and step output samples.
+
+A usable proposal costs **3 Jona credits**, including a revision. Failed,
+unsupported, and clarification responses are refunded; BYOK provider charges for workflow execution are separate. Each account can make five generation attempts per hour. Retrying the
+same request does not repeat the model call or charge. A draft save or revision
+application adds no further charge. Crash reservations are recovered by the sweeper.
+
+Pending responses can be resumed from the active chat. An unapplied supported
+reply can be saved or discarded; discarding a usable proposal does not refund its
+AI generation charge. Replies expire for application after 24 hours, while saved
+workflows remain available. If a workflow changed while Jona was responding, the
+reply cannot overwrite it: discard that reply and ask again. Chat cannot modify
+published, shared, or deleted workflows. It never publishes, starts, or executes a
+workflow automatically.
+
+Managed creation requires the corresponding `GEMINI_API_KEY` or `OPENAI_API_KEY`
+on the primary backend, along with that provider and Standard tier enabled in
+`JONA_MANAGED_PROVIDERS` and `JONA_MANAGED_TIERS`. Compose supplies the same
+server-side provider settings to the backend and worker. Workflow execution can still use BYOK connections the user owns or can access
+through a workspace. The chat agent uses the server-managed provider. Deploy the workflow-generation and conversation
+migrations and restart the API, sweeper, and web services together.
+
+Offline tests cover the provider JSON contracts, catalog validation, and access
+boundaries. To run the generation persistence, ownership, idempotency, and refund
+checks against a seeded local database with migrations applied, set
+`WORKFLOW_BUILDER_DB_TESTS=true` and run
+`npx vitest run apps/primary-backend/test/workflow-builder.integration.test.ts`.
+The tests use temporary users, mock the model calls, and remove their fixtures.
+CI runs these database checks in the Docker smoke job.
+
 ### Custom templates
 
 From the workflow list, open a workflow's options menu and choose **Create template**.

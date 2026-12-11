@@ -4,6 +4,7 @@ import { isAxiosError } from "axios";
 import { useEffect, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { api, getErrorMessage } from "../lib/api";
+import { LoadingDots } from "./LoadingDots";
 
 export function RequireSession({ children }: { children: ReactNode }) {
   const router = useRouter();
@@ -42,9 +43,7 @@ export function RequireSession({ children }: { children: ReactNode }) {
     <main className="flex min-h-screen items-center justify-center bg-background px-5">
       <div className="max-w-md text-center">
         {status === "checking" ? (
-          <p role="status" className="text-sm text-secondary">
-            Checking your session…
-          </p>
+          <LoadingDots label="Checking your session" />
         ) : (
           <>
             <p role="alert" className="text-sm text-secondary">

@@ -62,6 +62,163 @@ export const openApiDocument = {
     },
   },
   paths: {
+    "/workflow-generations/agent": {
+      get: {
+        tags: ["Workflows"],
+        summary: "Check availability of the FlowForge-managed agent",
+        security: [{ cookieAuth: [] }],
+      },
+    },
+    "/workflow-generations/conversation": {
+      get: {
+        tags: ["Workflows"],
+        summary: "Get your most recently updated chat identifier",
+        security: [{ cookieAuth: [] }],
+      },
+    },
+    "/workflow-generations/conversations": {
+      get: {
+        tags: ["Workflows"],
+        summary: "List your saved chats, newest first",
+        security: [{ cookieAuth: [] }],
+        parameters: [
+          {
+            in: "query",
+            name: "cursor",
+            schema: { type: "string", format: "uuid" },
+          },
+          {
+            in: "query",
+            name: "limit",
+            schema: { type: "integer", minimum: 1, maximum: 50, default: 10 },
+          },
+        ],
+      },
+      post: {
+        tags: ["Workflows"],
+        summary:
+          "Start a new chat while retaining previous conversations and workflows",
+        security: [{ cookieAuth: [] }],
+      },
+    },
+    "/workflow-generations/conversations/{conversationId}": {
+      delete: {
+        tags: ["Workflows"],
+        summary: "Delete your chat history while retaining saved workflows",
+        security: [{ cookieAuth: [] }],
+        parameters: [
+          {
+            in: "path",
+            name: "conversationId",
+            required: true,
+            schema: { type: "string", format: "uuid" },
+          },
+        ],
+        responses: {
+          "204": { description: "Chat deleted" },
+          "404": { description: "Chat not found" },
+          "409": { description: "Wait for the pending response" },
+        },
+      },
+      get: {
+        tags: ["Workflows"],
+        summary: "Retrieve one of your saved chats and its workflow status",
+        security: [{ cookieAuth: [] }],
+        parameters: [
+          {
+            in: "path",
+            name: "conversationId",
+            required: true,
+            schema: { type: "string", format: "uuid" },
+          },
+        ],
+      },
+    },
+    "/workflow-generations/{generationId}/discard": {
+      post: {
+        tags: ["Workflows"],
+        summary:
+          "Discard an unapplied chat reply without changing the workflow",
+        security: [{ cookieAuth: [] }],
+        parameters: [
+          {
+            in: "path",
+            name: "generationId",
+            required: true,
+            schema: { type: "string", format: "uuid" },
+          },
+        ],
+      },
+    },
+    "/workflow-generations/options": {
+      get: {
+        tags: ["Workflows"],
+        summary:
+          "List available managed/BYOK workflow-generation accounts, credits, and rate limit",
+        security: [{ cookieAuth: [] }],
+      },
+    },
+    "/workflow-generations": {
+      post: {
+        tags: ["Workflows"],
+        summary: "Generate a supported workflow proposal from a description",
+        description:
+          "Requires a UUID requestId for idempotency. Costs 3 Jona credits for a usable proposal; failures, clarification, and unsupported requests are refunded. Limited to 5 attempts per hour per user. Does not create or run a workflow.",
+        security: [{ cookieAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                additionalProperties: false,
+                required: ["requestId", "prompt"],
+                properties: {
+                  requestId: { type: "string", format: "uuid" },
+                  prompt: { type: "string", minLength: 1, maxLength: 4000 },
+                  provider: { type: "string", enum: ["gemini", "openai"] },
+                  connectionId: { type: "string", format: "uuid" },
+                  conversationId: { type: "string", format: "uuid" },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+    "/workflow-generations/{generationId}": {
+      get: {
+        tags: ["Workflows"],
+        summary: "Retrieve an owned workflow proposal or its generation status",
+        security: [{ cookieAuth: [] }],
+        parameters: [
+          {
+            in: "path",
+            name: "generationId",
+            required: true,
+            schema: { type: "string", format: "uuid" },
+          },
+        ],
+      },
+    },
+    "/workflow-generations/{generationId}/draft": {
+      post: {
+        tags: ["Workflows"],
+        summary:
+          "Idempotently create or revise an unpublished private workflow from an owned proposal",
+        description:
+          "A proposal can be applied within 24 hours. Conversation revisions update the same draft; published/shared workflows and stale concurrent edits are rejected. No further credits are charged. Accounts must be configured and steps tested before publishing.",
+        security: [{ cookieAuth: [] }],
+        parameters: [
+          {
+            in: "path",
+            name: "generationId",
+            required: true,
+            schema: { type: "string", format: "uuid" },
+          },
+        ],
+      },
+    },
     "/user/signup": {
       post: { tags: ["Authentication"], summary: "Create an account" },
     },

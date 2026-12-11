@@ -3,6 +3,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { api } from "../lib/api";
+import { LoadingDots } from "./LoadingDots";
 
 /** Validate existing cookies, including refreshing expired access sessions. */
 export function HomeSessionGate({
@@ -32,9 +33,7 @@ export function HomeSessionGate({
   if (checking)
     return (
       <main className="flex min-h-screen items-center justify-center bg-background">
-        <p role="status" className="text-sm text-secondary">
-          Opening your workspace…
-        </p>
+        <LoadingDots label="Opening your workspace" />
       </main>
     );
   return children;

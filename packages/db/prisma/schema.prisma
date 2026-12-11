@@ -70,6 +70,8 @@ model User {
   approvalsReviewed       PublishApproval[]        @relation("ApprovalReviewer")
   jonaAccount             JonaCreditAccount?
   jonaUsage               JonaCreditUsage[]
+  workflowGenerations     WorkflowGeneration[]
+  jonaConversations       JonaConversation[]
 }
 
 model JonaCreditAccount {
@@ -78,6 +80,45 @@ model JonaCreditAccount {
   balance   Int      @default(100)
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
+}
+
+model WorkflowGeneration {
+  id String @id @default(uuid())
+  requestId String @map("request_id")
+  userId Int @map("user_id")
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  promptHash String @map("prompt_hash")
+  status String @default("PENDING")
+  definition Json?
+  draftId String? @map("draft_id")
+  draft Zap? @relation(fields: [draftId], references: [id], onDelete: SetNull)
+  conversationId String? @map("conversation_id")
+  conversation JonaConversation? @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  message String?
+  baseWorkflowHash String? @map("base_workflow_hash")
+  errorCode String? @map("error_code")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  expiresAt DateTime @map("expires_at")
+
+  @@unique([userId, requestId])
+  @@index([status, updatedAt])
+  @@index([conversationId, createdAt])
+}
+
+model JonaConversation {
+  id String @id @default(uuid())
+  userId Int @map("user_id")
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title String @default("New workflow")
+  draftId String? @unique @map("draft_id")
+  draft Zap? @relation(fields: [draftId], references: [id], onDelete: SetNull)
+  latestGenerationId String? @map("latest_generation_id")
+  generations WorkflowGeneration[]
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([userId, updatedAt])
 }
 
 model JonaCreditUsage {
@@ -177,6 +218,8 @@ model Zap {
   organization     Organization?        @relation(fields: [organizationId], references: [id], onDelete: SetNull)
   publishApprovals PublishApproval[]
   favorites        WorkflowFavorite[]
+  generatedBy      WorkflowGeneration[]
+  jonaConversation JonaConversation?
 
   @@index([userId])
   @@index([userId, status, updatedAt])

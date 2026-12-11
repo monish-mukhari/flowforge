@@ -4,7 +4,9 @@
   "private": true,
   "exports": {
     "./contract": "./src/contract.ts",
-    "./client": "./src/client.ts"
+    "./client": "./src/client.ts",
+    "./workflow-plan": "./src/workflow-plan.ts",
+    "./workflow-builder-client": "./src/workflow-builder-client.ts"
   },
   "scripts": {
     "check-types": "tsc --noEmit"

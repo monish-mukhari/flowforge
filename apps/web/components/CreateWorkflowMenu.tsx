@@ -170,6 +170,15 @@ export function CreateWorkflowMenu({
               <Icon name="workflow" size={19} />
               Create workflow
             </Link>
+            <Link
+              href="/jona"
+              role="menuitem"
+              className={itemClass}
+              onClick={() => close()}
+            >
+              <Icon name="spark" size={19} />
+              Create with Jona
+            </Link>
             <button
               type="button"
               role="menuitem"

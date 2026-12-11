@@ -29,17 +29,18 @@ to a Linux VM with automatic HTTPS.
 
 ## Features
 
-| Area                | Capabilities                                                                                                                    |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| Workflow builder    | Guided Setup → Configure → Test, field mappings, action ordering, draft saves, and versioned publishing.                        |
-| Triggers            | Webhooks, recurring schedules, HTTP polling, Gmail events, and Google Sheets events.                                            |
-| Integrations        | Gmail, Google Sheets, Slack, Email over SMTP, HTTP requests, and Solana devnet transfers.                                       |
-| Jona AI             | Text generation through configured Gemini or OpenAI models, optional bring-your-own-key connections, and credit usage tracking. |
-| Workflow management | Configuration-gated activation, pause/resume, favorites, rename, duplicate, filtered history, and JSON import/export.           |
-| Custom templates    | Private workflow snapshots, searchable template library, editable names and descriptions, and reuse as separate drafts.         |
-| Team workspaces     | Role-based access, shared workflows and connections, publish approvals, and audit events.                                       |
-| Account settings    | Profile-name editing, password changes, and synchronized light/dark appearance preferences.                                     |
-| Operations          | Durable run records, step attempts, retries, expiring execution leases, dead-letter notifications, and replay.                  |
+| Area                 | Capabilities                                                                                                                    |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Workflow builder     | Guided Setup → Configure → Test, field mappings, action ordering, draft saves, and versioned publishing.                        |
+| Triggers             | Webhooks, recurring schedules, HTTP polling, Gmail events, and Google Sheets events.                                            |
+| Integrations         | Gmail, Google Sheets, Slack, Email over SMTP, HTTP requests, and Solana devnet transfers.                                       |
+| Jona AI              | Text generation through configured Gemini or OpenAI models, optional bring-your-own-key connections, and credit usage tracking. |
+| AI workflow creation | Chat with Jona to create and revise an unpublished workflow; review, configure, test, and publish from the builder.             |
+| Workflow management  | Configuration-gated activation, pause/resume, favorites, rename, duplicate, filtered history, and JSON import/export.           |
+| Custom templates     | Private workflow snapshots, searchable template library, editable names and descriptions, and reuse as separate drafts.         |
+| Team workspaces      | Role-based access, shared workflows and connections, publish approvals, and audit events.                                       |
+| Account settings     | Profile-name editing, password changes, and synchronized light/dark appearance preferences.                                     |
+| Operations           | Durable run records, step attempts, retries, expiring execution leases, dead-letter notifications, and replay.                  |
 
 Provider integrations require their corresponding credentials and permissions.
 Solana transfers use devnet. Managed AI availability depends on the configured

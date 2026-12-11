@@ -1,8 +1,70 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import request from "supertest";
 import { app } from "../src/index";
 
 describe("primary API security contract", () => {
+  it("requires authentication for every workflow-generation operation", async () => {
+    const id = crypto.randomUUID();
+    expect(
+      (
+        await request(app).delete(
+          `/api/v1/workflow-generations/conversations/${id}`,
+        )
+      ).status,
+    ).toBe(401);
+    expect(
+      (await request(app).get("/api/v1/workflow-generations/agent")).status,
+    ).toBe(401);
+    expect(
+      (await request(app).get("/api/v1/workflow-generations/conversation"))
+        .status,
+    ).toBe(401);
+    expect(
+      (await request(app).get("/api/v1/workflow-generations/conversations"))
+        .status,
+    ).toBe(401);
+    expect(
+      (
+        await request(app)
+          .post("/api/v1/workflow-generations/conversations")
+          .send({})
+      ).status,
+    ).toBe(401);
+    expect(
+      (
+        await request(app).get(
+          `/api/v1/workflow-generations/conversations/${id}`,
+        )
+      ).status,
+    ).toBe(401);
+    expect(
+      (
+        await request(app)
+          .post(`/api/v1/workflow-generations/${id}/discard`)
+          .send({})
+      ).status,
+    ).toBe(401);
+    expect(
+      (await request(app).get("/api/v1/workflow-generations/options")).status,
+    ).toBe(401);
+    expect(
+      (
+        await request(app)
+          .post("/api/v1/workflow-generations")
+          .send({ prompt: "Email a lead summary" })
+      ).status,
+    ).toBe(401);
+    expect(
+      (await request(app).get(`/api/v1/workflow-generations/${id}`)).status,
+    ).toBe(401);
+    expect(
+      (
+        await request(app)
+          .post(`/api/v1/workflow-generations/${id}/draft`)
+          .send({})
+      ).status,
+    ).toBe(401);
+  });
   it("requires authentication to access or use custom templates", async () => {
     expect((await request(app).get("/api/v1/templates")).status).toBe(401);
     expect(
@@ -116,9 +178,13 @@ describe("primary API security contract", () => {
   });
 
   it("still throttles credential attempts, including trailing-slash routes", async () => {
+    // Use fresh limiter stores so earlier route coverage cannot exhaust the
+    // general API limit before the credential-specific limit is exercised.
+    vi.resetModules();
+    const { app: isolatedApp } = await import("../src/index");
     let response;
     for (let index = 0; index < 51; index += 1) {
-      response = await request(app)
+      response = await request(isolatedApp)
         .post(index % 2 === 0 ? "/api/v1/user/signin" : "/api/v1/user/SIGNIN/")
         .send({});
       if (response.status === 429) break;

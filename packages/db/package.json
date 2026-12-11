@@ -22,6 +22,7 @@
   },
   "exports": {
     "./jona-credits": "./src/jona-credits.ts",
+    "./workflow-generations": "./src/workflow-generations.ts",
     "./client": "./src/index.ts",
     "./connection-crypto": "./src/connection-crypto.ts",
     "./connection-oauth": "./src/connection-oauth.ts",

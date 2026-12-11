@@ -100,6 +100,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
         ["/settings/profile", "profile", "My profile"],
         ["/settings/security", "security", "Security"],
         ["/settings/appearance", "sun", "Appearance"],
+        ["/settings/jona", "spark", "Jona AI & usage"],
       ] as const)
     : ([
         ["/dashboard", "workflow", "My workflows"],
@@ -117,6 +118,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
         ["/settings/profile", "profile", "Profile"],
         ["/settings/security", "security", "Security"],
         ["/settings/appearance", "sun", "Appearance"],
+        ["/settings/jona", "spark", "Jona AI & usage"],
       ] as const)
     : ([
         ["/dashboard", "workflow", "Workflows"],
@@ -313,7 +315,16 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
               className="sidebar-link"
             >
               <SectionIcon name={icon} active={isActive(href)} />
-              <span className="sidebar-label">{label}</span>
+              <span className="sidebar-label">
+                <span className="inline-flex items-center gap-2">
+                  <span>{label}</span>
+                  {href === "/jona" && (
+                    <span className="inline-flex h-[18px] items-center justify-center rounded-full border border-accent-border bg-accent-soft px-1.5 text-[10px] font-medium leading-none text-accent-ink">
+                      Beta
+                    </span>
+                  )}
+                </span>
+              </span>
             </Link>
           ))}
         </nav>
@@ -321,7 +332,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
       <div className="app-body">{children}</div>
       <nav
         aria-label={inSettings ? "Settings navigation" : "Main navigation"}
-        className={`fixed inset-x-3 bottom-3 z-30 grid ${inSettings ? "grid-cols-4" : "grid-cols-5"} rounded-lg border border-border bg-surface/95 p-1.5 shadow-none backdrop-blur-xl md:hidden`}
+        className="fixed inset-x-3 bottom-3 z-30 grid grid-cols-5 rounded-lg border border-border bg-surface/95 p-1.5 shadow-none backdrop-blur-xl md:hidden"
       >
         {mobileSections.map(([href, icon, label]) => (
           <Link

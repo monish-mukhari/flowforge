@@ -5,6 +5,7 @@ import { pollRecords } from "@repo/workflow/polling";
 import { triggerConfig } from "@repo/workflow/triggers";
 import { pollingAuthentication } from "@repo/db/polling-auth";
 import { settleJonaCredits } from "@repo/db/jona-credits";
+import { expireWorkflowGenerations } from "@repo/db/workflow-generations";
 import type { Prisma } from "@prisma/client";
 import { createServer } from "node:http";
 import { Kafka } from "kafkajs";
@@ -352,7 +353,10 @@ async function main() {
     await recoverExpiredLeases();
     await publishAvailable(producer);
     lastSweepAt = new Date();
-    if (sweepCount++ % 20 === 0) await logQueueHealth();
+    if (sweepCount++ % 20 === 0) {
+      await logQueueHealth();
+      await expireWorkflowGenerations(prisma);
+    }
     await new Promise((resolve) =>
       setTimeout(resolve, config.SWEEP_INTERVAL_MS),
     );
