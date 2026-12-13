@@ -25,7 +25,7 @@ and Zod configuration schema. `actions.ts` describes each event's stable `value`
 label, fields, required scopes, read/write behavior, and test effect.
 
 Use `eventSchema` and service-local validation hooks for event-based configuration.
-Pass `false` as its fourth argument for actions that do not require an OAuth
+Pass `false` as its fourth argument for actions that do not require a saved
 connection. Set `defaultActionEvent` only when a missing event has an existing
 compatibility meaning. Do not add a default that silently picks an event for a new
 user. Versioned snapshots must continue to validate and execute.
@@ -57,6 +57,19 @@ check their usage terms when adding assets.
 Keep every supported executor in `versions`, for example `{1: executeV1,
 2: executeV2}`. Set the definition's version to the current version only after
 adding the new runtime. Never reinterpret a published version in place.
+
+## Token and webhook connections
+
+Follow `providers/github` for a personal token or `providers/discord` for a
+webhook. Keep event descriptions in `actions.ts`, credential instructions and
+input validation in `definition.ts`, and API calls and response mapping in
+`execute.ts`. Use `tokenDefinition` and `tokenRuntime` from `shared/`.
+
+Register the definition in `token-connections.ts` and the runtime in
+`token-runtimes.ts`. The catalog and host registry already include these lists.
+Only the server should import the runtime. Handle the `test` operation with a
+read-only request. Mark read-only events in the action list so a failed read
+can be distinguished from a write whose outcome is unknown.
 
 ## OAuth credentials
 

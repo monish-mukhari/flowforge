@@ -1,6 +1,7 @@
 "use client";
 import { connectorDefinition, actionEvent } from "@repo/connectors/catalog";
 import { SimpleField } from "../connectors/fields/SimpleField";
+import { ListColumn } from "./DataMapping";
 import { fieldWidgets } from "../connectors/fields/registry";
 import { AccountConnection } from "./AccountConnection";
 import { ConnectionResourceField } from "./ConnectionResourceField";
@@ -29,7 +30,8 @@ export function ConnectorEventConfiguration({
       for (const field of dependent[key] ?? []) delete next[field];
     onChange(next);
   }
-  if (phase === "setup" && connectorDefinition(app)?.authType !== "OAUTH2")
+  const authType = connectorDefinition(app)?.authType;
+  if (phase === "setup" && authType !== "TOKEN" && authType !== "OAUTH2")
     return (
       <p className="text-xs text-secondary">
         {event?.description || "Choose an action event."}
@@ -38,6 +40,7 @@ export function ConnectorEventConfiguration({
   if (phase === "setup")
     return (
       <AccountConnection
+        key={app}
         provider={app}
         requiredScopes={event?.scopes ?? []}
         connections={connections}
@@ -58,11 +61,24 @@ export function ConnectorEventConfiguration({
     );
   return (
     <div className="space-y-6">
+      {connectorDefinition(app)?.provider === "builtin" && (
+        <p className="text-xs leading-5 text-secondary">
+          {event.description} Test this step to use its output in later actions.
+        </p>
+      )}
       {event.fields.map((field) => {
         const Widget = field.widget ? fieldWidgets[field.widget] : undefined;
         return (
           <div key={field.key} className="space-y-2">
-            {Widget ? (
+            {field.key === "column" &&
+            event.fields.some((item) => item.acceptsList) ? (
+              <ListColumn
+                required={field.required}
+                items={metadata.items ?? ""}
+                value={metadata.column ?? ""}
+                onChange={(value) => change("column", value)}
+              />
+            ) : Widget ? (
               <Widget metadata={metadata} onChange={onChange} />
             ) : field.resource ? (
               <>

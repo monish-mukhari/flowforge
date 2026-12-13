@@ -373,6 +373,12 @@
     background: transparent;
     color: rgb(var(--secondary));
   }
+  .connector-mark { background-color: currentColor; }
+  .connector-mark[data-mark="github"] { background-color: rgb(var(--foreground)); }
+  .connector-mark[data-mark="linear"] { background-color: #5e6ad2; }
+  .connector-mark[data-mark="todoist"] { background-color: #e44332; }
+  .connector-mark[data-mark="telegram"] { background-color: #26a5e4; }
+  .connector-mark[data-mark="discord"] { background-color: #5865f2; }
   .app-icon-provider {
     background: transparent;
     border-color: rgb(var(--border));

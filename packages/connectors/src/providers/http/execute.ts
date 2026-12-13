@@ -1,7 +1,7 @@
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import { z } from "zod";
-import type { HostActionContext, HostActionRuntime } from "../../host-types";
+import type { CredentialContext, HostActionRuntime } from "../../host-types";
 function privateAddress(address: string) {
   if (isIP(address) === 4) {
     const [a = 0, b = 0] = address.split(".").map(Number);
@@ -44,14 +44,14 @@ async function safeHttpUrl(raw: string) {
 function renderedObject(
   raw: unknown,
   metadata: Record<string, unknown>,
-  parse: HostActionContext["parse"],
+  parse: CredentialContext["parse"],
 ) {
   if (!raw) return {};
   const parsed = JSON.parse(parse(String(raw), metadata)) as unknown;
   return z.record(z.string(), z.unknown()).parse(parsed);
 }
 
-export async function execute(context: HostActionContext) {
+export async function execute(context: CredentialContext) {
   const { actionMetadata, runMetadata, parse } = context;
 
   const method = String(actionMetadata.method ?? "GET").toUpperCase();

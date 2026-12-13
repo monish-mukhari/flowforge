@@ -227,7 +227,7 @@ export function validateWorkflowProposal(
       }
       return true;
     });
-    if (definition.authType === "OAUTH2")
+    if (definition.authType === "OAUTH2" || definition.authType === "TOKEN")
       requirements.add(
         `${label}: choose your ${entry.name} account and select the account-specific resources.`,
       );

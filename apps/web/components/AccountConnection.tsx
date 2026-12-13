@@ -1,6 +1,8 @@
 "use client";
 import { connectorDefinition, missingScopes } from "@repo/connectors/catalog";
 
+import { tokenApps } from "@repo/connectors/token-connections";
+import { TokenConnection } from "./TokenConnection";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { api, getErrorMessage } from "../lib/api";
@@ -24,6 +26,7 @@ export function AccountConnection({
   onUpdated: (connections: AppConnection[]) => void;
 }) {
   const name = connectorDefinition(provider)?.name || provider;
+  const tokenApp = tokenApps.find((key) => key === provider);
   const selected = connections.find(
     (item) => item.id === value && item.connectorKey === provider,
   );
@@ -34,7 +37,9 @@ export function AccountConnection({
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [count, setCount] = useState<number>();
-  const [dialog, setDialog] = useState<"rename" | "workflows" | null>(null);
+  const [dialog, setDialog] = useState<
+    "rename" | "workflows" | "connect" | null
+  >(null);
   const [newName, setNewName] = useState("");
   const [workflows, setWorkflows] = useState<Workflow[]>([]);
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -97,6 +102,10 @@ export function AccountConnection({
     setMenu(false);
     setError("");
     setNotice("");
+    if (tokenApp) {
+      setDialog("connect");
+      return;
+    }
     const attempt = ++operation.current;
     // Open synchronously in the click handler so browsers allow the window.
     const win = window.open(
@@ -212,12 +221,14 @@ export function AccountConnection({
       setBusy("");
     }
   }
-  const matching = connections.filter(
+  const accounts = connections.filter(
     (item) =>
-      item.connectorKey === provider &&
-      `${item.name} ${item.externalAccountName || ""}`
-        .toLowerCase()
-        .includes(query.toLowerCase()),
+      item.connectorKey === provider && (!tokenApp || item.status === "ACTIVE"),
+  );
+  const matching = accounts.filter((item) =>
+    `${item.name} ${item.externalAccountName || ""}`
+      .toLowerCase()
+      .includes(query.toLowerCase()),
   );
   return (
     <div ref={area} className="relative space-y-3">
@@ -232,7 +243,9 @@ export function AccountConnection({
           {selected && (
             <p className="mt-1 truncate text-xs text-subtle">
               {selected.status !== "ACTIVE"
-                ? "Needs attention. Reconnect this account."
+                ? tokenApp
+                  ? "Choose another account or test this connection."
+                  : "Needs attention. Reconnect this account."
                 : count !== undefined
                   ? `Used in ${count} workflow${count === 1 ? "" : "s"}`
                   : selected.externalAccountName}
@@ -273,9 +286,11 @@ export function AccountConnection({
             type="button"
             className="button button-primary shrink-0 !min-h-8 !px-3 !py-1 text-xs"
             disabled={Boolean(busy)}
-            onClick={() =>
-              matching.length ? setChoosing(!choosing) : void connect()
-            }
+            onClick={() => {
+              setQuery("");
+              if (accounts.length) setChoosing(!choosing);
+              else void connect();
+            }}
           >
             Sign in
           </button>
@@ -354,13 +369,15 @@ export function AccountConnection({
               >
                 Test connection
               </button>
-              <button
-                type="button"
-                className="block w-full rounded px-3 py-2 text-left text-xs hover:bg-surface-strong"
-                onClick={() => void connect(true)}
-              >
-                Reconnect
-              </button>
+              {!tokenApp && (
+                <button
+                  type="button"
+                  className="block w-full rounded px-3 py-2 text-left text-xs hover:bg-surface-strong"
+                  onClick={() => void connect(true)}
+                >
+                  Reconnect
+                </button>
+              )}
               <button
                 type="button"
                 className="block w-full rounded px-3 py-2 text-left text-xs hover:bg-surface-strong"
@@ -381,6 +398,7 @@ export function AccountConnection({
         </div>
       )}
       {selected &&
+        !tokenApp &&
         missingScopes(selected.scopes, requiredScopes).length > 0 && (
           <div className="rounded border border-warning-border bg-warning-soft p-3 text-xs">
             <p>This event needs additional account permissions.</p>
@@ -444,14 +462,15 @@ export function AccountConnection({
       <dialog
         ref={dialogRef}
         onCancel={() => setDialog(null)}
-        onClose={() => setDialog(null)}
         className="m-auto w-[min(28rem,calc(100%-2rem))] rounded-xl border border-border bg-surface p-6 text-foreground shadow-xl backdrop:bg-black/40"
       >
         <div className="mb-5 flex items-center justify-between gap-3">
           <h3 className="font-medium">
-            {dialog === "rename"
-              ? "Edit connection name"
-              : "Workflows using this account"}
+            {dialog === "connect"
+              ? "Connect " + name
+              : dialog === "rename"
+                ? "Edit connection name"
+                : "Workflows using this account"}
           </h3>
           <button
             type="button"
@@ -461,7 +480,18 @@ export function AccountConnection({
             ✕
           </button>
         </div>
-        {dialog === "rename" ? (
+        {dialog === "connect" && tokenApp ? (
+          <TokenConnection
+            app={tokenApp}
+            onClose={() => setDialog(null)}
+            onSave={(connection) => {
+              onUpdated([...connections, connection]);
+              onChange(connection.id);
+              setDialog(null);
+              setNotice("Connection saved.");
+            }}
+          />
+        ) : dialog === "rename" ? (
           <form
             onSubmit={(event) => {
               event.preventDefault();

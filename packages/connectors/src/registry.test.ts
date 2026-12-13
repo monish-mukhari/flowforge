@@ -106,14 +106,31 @@ describe("connector registration and compatibility", () => {
       createHostActionRegistry([{ key: "x", versions: {} }]),
     ).toThrow("No executable versions");
   });
-  it("has a runtime for every discoverable executable integration", () => {
+  it.each([0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1])(
+    "rejects invalid runtime version %s in both registries",
+    (version) => {
+      const entry = {
+        key: "example",
+        versions: { [version]: async () => ({}) },
+      };
+      expect(() => createRuntimeRegistry([entry])).toThrow(
+        "Invalid example connector version",
+      );
+      expect(() => createHostActionRegistry([entry])).toThrow(
+        "Invalid example connector version",
+      );
+    },
+  );
+  it("has exactly one runtime for every discoverable executable integration", () => {
     for (const definition of connectorDefinitions.filter(
       (item) => !item.internal && !item.triggerOnly,
     )) {
-      expect(
-        integrationRuntimeFor(definition.key, definition.version) ||
-          hostActionRuntimeFor(definition.key, definition.version),
-      ).toBeTruthy();
+      const oauth = integrationRuntimeFor(definition.key, definition.version);
+      const host = hostActionRuntimeFor(definition.key, definition.version);
+      expect([oauth, host].filter(Boolean), definition.key).toHaveLength(1);
+      expect(Boolean(oauth), definition.key).toBe(
+        definition.authType === "OAUTH2",
+      );
     }
   });
   it("keeps old catalog imports and saved event IDs compatible", () => {

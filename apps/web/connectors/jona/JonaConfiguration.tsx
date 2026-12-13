@@ -8,6 +8,7 @@ import type { JonaCatalog } from "../../lib/jona";
 import { Select } from "../../components/Select";
 import { JonaMark } from "../../components/JonaMark";
 import { Icon } from "../../components/Icon";
+import { MappingInput } from "../../components/DataMapping";
 
 export function JonaConfiguration({
   metadata,
@@ -136,12 +137,21 @@ export function JonaConfiguration({
       )}
       {section !== "setup" && (
         <>
-          <label className="block">
+          <div className="block">
             <span className="mb-2 block text-xs font-medium">
               What should Jona do?
             </span>
             <textarea
+              aria-label="What should Jona do?"
               rows={4}
+              onDrop={(event) => {
+                if (
+                  event.dataTransfer.types.includes(
+                    "application/x-flowforge-field",
+                  )
+                )
+                  event.preventDefault();
+              }}
               maxLength={4000}
               value={metadata.instructions || ""}
               onChange={(event) =>
@@ -150,16 +160,18 @@ export function JonaConfiguration({
               placeholder="Summarise this payment failure in two sentences. Keep it clear and friendly."
               className="w-full resize-y rounded-lg border border-border-strong bg-surface px-3 py-3 text-sm outline-none focus:border-accent"
             />
-          </label>
-          <label className="block">
+            <p className="mt-1 text-xs text-subtle">
+              Instructions are fixed. Map previous steps into Input data below.
+            </p>
+          </div>
+          <div className="block">
             <span className="mb-2 block text-xs font-medium">Input data</span>
-            <textarea
-              rows={3}
+            <MappingInput
+              label="Input data"
+              multiline
               maxLength={12000}
               value={metadata.input || ""}
-              onChange={(event) =>
-                onChange({ ...metadata, input: event.target.value })
-              }
+              onChange={(value) => onChange({ ...metadata, input: value })}
               placeholder="Customer: {customer.name}. Reason: {failure.reason}"
               className="w-full resize-y rounded-lg border border-border-strong bg-surface px-3 py-3 text-sm outline-none focus:border-accent"
             />
@@ -167,7 +179,7 @@ export function JonaConfiguration({
               Use fields from your trigger or previous steps. Only these
               instructions and input are sent to the model.
             </span>
-          </label>
+          </div>
         </>
       )}
       {section !== "configure" && (

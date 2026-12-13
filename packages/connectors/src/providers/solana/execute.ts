@@ -1,5 +1,5 @@
-import type { HostActionContext, HostActionRuntime } from "../../host-types";
-export async function execute(context: HostActionContext) {
+import type { WalletContext, HostActionRuntime } from "../../host-types";
+export async function execute(context: WalletContext) {
   const { actionMetadata, runMetadata, parse } = context;
 
   const wallet = await context.solanaWallet();

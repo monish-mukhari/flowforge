@@ -53,6 +53,25 @@ beforeEach(() => {
 });
 
 describe("workflow list actions", () => {
+  it.each(["VIEWER", "EDITOR", "ADMIN"])(
+    "checks %s access once before returning a shared workflow",
+    async (role) => {
+      db.zap.findUnique.mockResolvedValue({
+        ...draft,
+        userId: 8,
+        organizationId: id,
+        webhookSecret: "fixture",
+      });
+      db.organizationMember.findUnique.mockResolvedValue({ role });
+      const response = await request(app).get(`/zap/${id}`);
+      expect(response.status).toBe(200);
+      expect(response.body.zap).toMatchObject({
+        accessRole: role,
+        webhookSecret: role === "ADMIN" ? "fixture" : "",
+      });
+      expect(db.organizationMember.findUnique).toHaveBeenCalledTimes(1);
+    },
+  );
   it("imports a new draft owned by the signed-in user", async () => {
     db.availableTrigger.findUnique.mockResolvedValue({ id: "webhook" });
     db.availableAction.findMany.mockResolvedValue([{ id: "email" }]);

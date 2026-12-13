@@ -2,6 +2,8 @@
 
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import { TokenConnection } from "../../components/TokenConnection";
+import type { TokenApp } from "@repo/connectors/token-connections";
 import { Select } from "../../components/Select";
 import { PageHeader } from "../../components/PageHeader";
 import { DashboardShell } from "../../components/DashboardShell";
@@ -13,7 +15,7 @@ function ConnectionsPageContent() {
   const searchParams = useSearchParams();
   const [connections, setConnections] = useState<AppConnection[]>([]);
   const [catalog, setCatalog] = useState<AppOption[]>([]);
-  const [mode, setMode] = useState<"email" | "http" | null>(null);
+  const [mode, setMode] = useState<"email" | "http" | TokenApp | null>(null);
   const [oauthMode, setOauthMode] = useState<
     "slack" | "google-sheets" | "gmail" | null
   >(null);
@@ -58,8 +60,12 @@ function ConnectionsPageContent() {
     }
   }
 
+  function chooseManual(id: string) {
+    setForm({});
+    setMode(id as "email" | "http" | TokenApp);
+  }
   async function createManual() {
-    if (!mode) return;
+    if (mode !== "http" && mode !== "email") return;
     setBusy("create");
     setError("");
     try {
@@ -158,10 +164,12 @@ function ConnectionsPageContent() {
 
         <section className="mt-7 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {catalog
-            .filter((item) =>
-              ["email", "http", "slack", "google-sheets", "gmail"].includes(
-                item.id,
-              ),
+            .filter(
+              (item) =>
+                item.authType === "TOKEN" ||
+                ["email", "http", "slack", "google-sheets", "gmail"].includes(
+                  item.id,
+                ),
             )
             .map((connector) => (
               <div
@@ -190,7 +198,7 @@ function ConnectionsPageContent() {
                         : setOauthMode(
                             connector.id as "slack" | "google-sheets" | "gmail",
                           )
-                      : setMode(connector.id as "email" | "http")
+                      : chooseManual(connector.id)
                   }
                   className="button button-primary mt-4 w-full disabled:opacity-50"
                 >
@@ -198,7 +206,9 @@ function ConnectionsPageContent() {
                     ? connector.oauthConfigured
                       ? `Connect ${connector.name}`
                       : `Set up ${connector.name}`
-                    : `Add ${connector.name}`}
+                    : connector.authType === "TOKEN"
+                      ? `Connect ${connector.name}`
+                      : `Add ${connector.name}`}
                 </button>
                 {connector.oauthProvider && connector.oauthConfigured && (
                   <button
@@ -217,7 +227,18 @@ function ConnectionsPageContent() {
             ))}
         </section>
 
-        {mode && (
+        {mode && mode !== "email" && mode !== "http" && (
+          <TokenConnection
+            key={mode}
+            app={mode}
+            onClose={() => setMode(null)}
+            onSave={() => {
+              setMode(null);
+              void load();
+            }}
+          />
+        )}
+        {(mode === "email" || mode === "http") && (
           <ManualConnection
             mode={mode}
             form={form}

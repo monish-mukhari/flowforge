@@ -18,7 +18,7 @@ export type AppOption = {
   key?: string;
   version?: number;
   description?: string;
-  authType?: "NONE" | "OPTIONAL_CONNECTION" | "OAUTH2";
+  authType?: "NONE" | "OPTIONAL_CONNECTION" | "OAUTH2" | "TOKEN";
   oauthProvider?: string;
   oauthConfigured?: boolean;
   fields?: Array<{

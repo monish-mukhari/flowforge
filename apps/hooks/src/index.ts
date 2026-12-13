@@ -1,3 +1,4 @@
+import { queuedSteps } from "@repo/db/queued-steps";
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import express, {
   type ErrorRequestHandler,
@@ -291,17 +292,7 @@ const webhookHandler: RequestHandler = (req, res, next) => {
               idempotencyKey: recordKey,
               workflowVersionId: version.id,
               definitionSnapshot: version.definition as Prisma.InputJsonValue,
-              status: "QUEUED",
-              steps: {
-                create: snapshot.actions.map((action) => ({
-                  sortingOrder: action.sortingOrder,
-                  actionType: action.availableActionId,
-                  connectorVersion: action.connectorVersion,
-                  input: action.actionMetadata as Prisma.InputJsonValue,
-                  idempotencyKey: `${runId}:${action.sortingOrder}`,
-                })),
-              },
-              zapRunOutbox: { create: { stage: 0 } },
+              ...queuedSteps(snapshot.actions, runId),
             },
           });
           runIds.push(runId);

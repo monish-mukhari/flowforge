@@ -1,4 +1,6 @@
 import { builtinDefinitions } from "./builtins/definitions";
+import { tools } from "./builtins/tools";
+import { tokenDefinitions } from "./token-connections";
 import { gmailDefinition } from "./providers/google/gmail/definition";
 import { jonaDefinition } from "./providers/jona/definition";
 import { smtpDefinition } from "./providers/smtp/definition";
@@ -28,6 +30,8 @@ export const connectorDefinitions: ConnectorDefinition[] = [
   slackDefinition,
   sheetsDefinition,
   ...builtinDefinitions,
+  ...tools,
+  ...tokenDefinitions,
 ];
 export function createDefinitionRegistry(
   entries: readonly ConnectorDefinition[],
@@ -82,7 +86,7 @@ export function actionConfigurationErrors(
     rendered,
     definition?.validation,
     definition?.defaultActionEvent,
-    definition?.authType === "OAUTH2",
+    definition?.authType === "OAUTH2" || definition?.authType === "TOKEN",
   );
 }
 export function connectorActionSchema(app: string) {

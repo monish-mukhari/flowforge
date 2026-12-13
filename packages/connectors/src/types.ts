@@ -12,6 +12,7 @@ export type Resource =
   | "emoji"
   | (string & {});
 export type EventField = {
+  acceptsList?: boolean;
   key: string;
   label: string;
   required?: boolean;
@@ -51,7 +52,7 @@ export type ActionValidation = {
   complete?: (event: ActionEvent, raw: Record<string, unknown>) => string[];
 };
 export type ConnectorDefinition = {
-  icon?: { src?: string; name?: string };
+  icon?: { src?: string; name?: string; monochrome?: boolean };
   editorErrors?: (metadata: Record<string, string>) => string[];
   dependencies?: Record<string, string[]>;
   accountFields?: string[];
@@ -61,7 +62,7 @@ export type ConnectorDefinition = {
   name: string;
   description: string;
   image: string;
-  authType: "NONE" | "OPTIONAL_CONNECTION" | "OAUTH2";
+  authType: "NONE" | "OPTIONAL_CONNECTION" | "OAUTH2" | "TOKEN";
   oauthProvider?: "slack" | "google-sheets" | "gmail";
   triggerOnly?: boolean;
   internal?: boolean;

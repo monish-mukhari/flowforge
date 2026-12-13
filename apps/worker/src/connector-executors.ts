@@ -1,3 +1,4 @@
+import type { ActionInput } from "./dispatch-action";
 import { hostActionRuntimeFor } from "@repo/connectors/host-runtime";
 import { sendSol } from "./solana";
 import {
@@ -33,15 +34,7 @@ async function ownedConnection(
   return connection;
 }
 
-export async function executeConnectorAction(input: {
-  actionType: string;
-  connectorVersion: number;
-  actionMetadata: Record<string, unknown>;
-  runMetadata: Record<string, unknown>;
-  userId: number;
-  idempotencyKey: string;
-  signal?: AbortSignal;
-}) {
+export async function executeConnectorAction(input: ActionInput) {
   const {
     actionType,
     connectorVersion,

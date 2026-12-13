@@ -1,5 +1,6 @@
 import {
   ACTION_CATALOG,
+  connectorDefinition,
   actionEvent,
   missingScopes,
 } from "@repo/connectors/catalog";
@@ -96,7 +97,7 @@ export function actionSetupErrors(
   if (id === "solana" && !wallet)
     errors.push("Create your Solana devnet wallet.");
   if (
-    ["slack", "google-sheets", "gmail"].includes(id) &&
+    ["OAUTH2", "TOKEN"].includes(connectorDefinition(id)?.authType ?? "") &&
     !metadata.connectionId
   )
     errors.push("Choose a connected account.");

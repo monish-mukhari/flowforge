@@ -13,16 +13,29 @@ export function AppIcon({
   const id = app?.id || "";
   const pixels = size === "sm" ? 28 : size === "lg" ? 44 : 36;
   const iconSize = size === "sm" ? 16 : size === "lg" ? 24 : 20;
-  const branding = connectorDefinition(id)?.icon;
+  const definition = connectorDefinition(id);
+  const branding = definition?.icon;
+  const brand = definition?.provider !== "builtin";
   const source = branding?.src;
   return (
     <span
-      className={`app-icon ${source ? "app-icon-provider" : ""}`}
+      className={`app-icon ${source && brand ? "app-icon-provider" : ""}`}
       style={{ width: pixels, height: pixels }}
       role="img"
       aria-label={app?.name || "Choose an app"}
     >
-      {source ? (
+      {source && branding?.monochrome ? (
+        <span
+          aria-hidden="true"
+          data-mark={id}
+          className="connector-mark"
+          style={{
+            width: brand ? "72%" : iconSize,
+            height: brand ? "72%" : iconSize,
+            mask: `url("${source}") center / contain no-repeat`,
+          }}
+        />
+      ) : source ? (
         <Image
           src={source}
           width={32}

@@ -1,7 +1,7 @@
 import { AIActionError, generateText } from "@repo/ai/client";
 import { aiActionSchema, jonaCredits } from "@repo/ai/contract";
-import type { HostActionContext, HostActionRuntime } from "../../host-types";
-export async function execute(context: HostActionContext) {
+import type { CredentialContext, HostActionRuntime } from "../../host-types";
+export async function execute(context: CredentialContext) {
   const { actionMetadata, runMetadata, parse } = context;
 
   const configuration = aiActionSchema.parse(actionMetadata);

@@ -1,3 +1,4 @@
+import { queuedSteps, type SnapshotAction } from "@repo/db/queued-steps";
 import { runRegisteredTrigger } from "./connectors/registry";
 import { actionEvent } from "@repo/connectors/catalog";
 import prisma from "@repo/db/client";
@@ -188,21 +189,12 @@ async function logQueueHealth() {
 }
 
 async function enqueueTriggeredRun(
-  zap: any,
-  version: any,
+  zap: { id: string },
+  version: { id: string; definition: Prisma.JsonValue },
   metadata: Record<string, unknown>,
   key: string,
 ) {
-  const snapshot = version?.definition as
-    | {
-        actions?: Array<{
-          availableActionId: string;
-          connectorVersion?: number;
-          actionMetadata?: unknown;
-          sortingOrder: number;
-        }>;
-      }
-    | undefined;
+  const snapshot = version.definition as { actions?: SnapshotAction[] } | null;
   if (!snapshot?.actions) return;
   try {
     await prisma.zapRun.create({
@@ -213,21 +205,19 @@ async function enqueueTriggeredRun(
         definitionSnapshot: version.definition as Prisma.InputJsonValue,
         metadata: metadata as Prisma.InputJsonValue,
         idempotencyKey: key,
-        status: "QUEUED",
-        steps: {
-          create: snapshot.actions.map((action) => ({
-            sortingOrder: action.sortingOrder,
-            actionType: action.availableActionId,
-            connectorVersion: action.connectorVersion ?? 1,
-            input: (action.actionMetadata ?? {}) as any,
-            idempotencyKey: `${key}:${action.sortingOrder}`,
-          })),
-        },
-        zapRunOutbox: { create: { stage: 0 } },
+        ...queuedSteps(snapshot.actions, key),
       },
     });
-  } catch (error: any) {
-    if (error?.code !== "P2002") throw error;
+  } catch (error) {
+    if (
+      !(
+        error &&
+        typeof error === "object" &&
+        "code" in error &&
+        error.code === "P2002"
+      )
+    )
+      throw error;
   }
 }
 

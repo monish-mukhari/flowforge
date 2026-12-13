@@ -1,10 +1,10 @@
-import type { HostActionContext, HostActionRuntime } from "../../host-types";
-export async function execute(context: HostActionContext) {
+import type { EmailContext, HostActionRuntime } from "../../host-types";
+export async function execute(context: EmailContext) {
   const { actionMetadata, runMetadata, idempotencyKey, parse, sendEmail } =
     context;
 
   const connectionId = actionMetadata.connectionId;
-  let options: Parameters<HostActionContext["sendEmail"]>[3];
+  let options: Parameters<EmailContext["sendEmail"]>[3];
   if (typeof connectionId === "string" && connectionId) {
     const credentials = await context.connectionCredentials(
       connectionId,

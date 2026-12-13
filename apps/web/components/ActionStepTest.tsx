@@ -1,5 +1,5 @@
 "use client";
-import { actionEvent } from "@repo/connectors/catalog";
+import { actionEvent, connectorDefinition } from "@repo/connectors/catalog";
 import { useEffect, useRef, useState } from "react";
 import { api, getErrorMessage } from "../lib/api";
 import type { WizardRecord } from "../lib/step-wizard";
@@ -28,6 +28,7 @@ export function ActionStepTest({
   onFinish: () => void;
 }) {
   const [confirmed, setConfirmed] = useState(false);
+  const local = connectorDefinition(actionId)?.provider === "builtin";
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [output, setOutput] = useState<unknown>(record.output);
@@ -108,20 +109,28 @@ export function ActionStepTest({
           )}
         </pre>
       </details>
-      <div className="rounded-lg border border-warning-border bg-warning-soft p-3 text-xs leading-5 text-warning">
+      <div
+        className={
+          local
+            ? "rounded border border-border bg-surface-muted p-3 text-xs leading-5 text-secondary"
+            : "rounded-lg border border-warning-border bg-warning-soft p-3 text-xs leading-5 text-warning"
+        }
+      >
         {actionEvent(actionId, metadata)?.effect ||
           effects[actionId] ||
           "Runs this action using your selected test data."}
       </div>
-      <label className="flex items-start gap-2 text-xs leading-5">
-        <input
-          type="checkbox"
-          checked={confirmed}
-          onChange={(event) => setConfirmed(event.target.checked)}
-          className="mt-1"
-        />
-        I understand this test performs the action above.
-      </label>
+      {!local && (
+        <label className="flex items-start gap-2 text-xs leading-5">
+          <input
+            type="checkbox"
+            checked={confirmed}
+            onChange={(event) => setConfirmed(event.target.checked)}
+            className="mt-1"
+          />
+          I understand this test performs the action above.
+        </label>
+      )}
       {record.outcome && (
         <button
           type="button"
@@ -134,7 +143,7 @@ export function ActionStepTest({
       )}
       <button
         type="button"
-        disabled={!confirmed || busy}
+        disabled={(!local && !confirmed) || busy}
         onClick={() => void test()}
         className="button button-primary w-full disabled:opacity-40"
       >
@@ -179,8 +188,9 @@ export function ActionStepTest({
         </button>
       )}
       <p className="text-xs text-subtle">
-        Live tests run once, with no automatic action retries. Re-testing can
-        repeat external changes. Maximum 30 editor tests per account per day.
+        {!local &&
+          "Live tests run once, with no automatic action retries. Re-testing can repeat external changes. "}
+        Maximum 30 editor tests per account per day.
       </p>
     </div>
   );

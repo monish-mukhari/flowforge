@@ -9,22 +9,28 @@ export type SmtpOptions = {
     password?: string;
   };
 };
-export type HostActionContext = {
+export type ActionContext = {
   actionMetadata: Record<string, unknown>;
   runMetadata: Record<string, unknown>;
   idempotencyKey: string;
   signal?: AbortSignal;
   parse: (raw: string, metadata: Record<string, unknown>) => string;
+};
+export type CredentialContext = ActionContext & {
   connectionCredentials: (
     connectionId: string,
     connectorKey: string,
   ) => Promise<Record<string, unknown>>;
+};
+export type EmailContext = CredentialContext & {
   sendEmail: (
     to: string,
     body: string,
     idempotencyKey?: string,
     options?: SmtpOptions,
   ) => Promise<{ messageId: string; accepted: unknown[] }>;
+};
+export type WalletContext = ActionContext & {
   solanaWallet: () => Promise<{
     encryptedSecretKey: string;
     network: string;
@@ -35,6 +41,7 @@ export type HostActionContext = {
     encryptedSecretKey: string,
   ) => Promise<Record<string, unknown>>;
 };
+export type HostActionContext = EmailContext & WalletContext;
 export type HostActionRuntime = {
   key: string;
   versions: Record<number, (context: HostActionContext) => Promise<unknown>>;

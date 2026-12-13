@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { api, getErrorMessage } from "../lib/api";
 import type { Resource } from "@repo/connectors/catalog";
 import { Select } from "./Select";
+import { MappingInput } from "./DataMapping";
 
 type Option = { value: string; label: string; description?: string };
 export function ConnectionResourceField({
@@ -143,10 +144,10 @@ export function ConnectionResourceField({
         </button>
       </div>
       {custom || !ready ? (
-        <input
-          aria-label={label}
+        <MappingInput
+          label={label}
           value={value}
-          onChange={(event) => onChange(event.target.value)}
+          onChange={onChange}
           placeholder={placeholder}
           className="w-full rounded-lg border border-border-strong bg-surface px-3 py-3 text-sm"
         />

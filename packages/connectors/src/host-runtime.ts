@@ -1,5 +1,8 @@
+import { versionRegistry } from "./shared/version-registry";
 /** Server-only adapters for integrations which use host-owned resources. */
 import { runtime as jona } from "./providers/jona/execute";
+import { toolRuntimes } from "./builtins/execute";
+import { tokenRuntimes } from "./token-runtimes";
 import { runtime as smtp } from "./providers/smtp/execute";
 import { runtime as http } from "./providers/http/execute";
 import { runtime as solana } from "./providers/solana/execute";
@@ -8,22 +11,10 @@ export type { HostActionContext } from "./host-types";
 export function createHostActionRegistry(
   entries: readonly HostActionRuntime[],
 ) {
-  const runtimes = new Map<string, HostActionRuntime>();
-  for (const runtime of entries) {
-    if (runtimes.has(runtime.key))
-      throw new Error(`Duplicate connector runtime: ${runtime.key}`);
-    if (!Object.keys(runtime.versions).length)
-      throw new Error(`No executable versions for ${runtime.key}`);
-    runtimes.set(runtime.key, runtime);
-  }
+  const registry = versionRegistry(entries);
   return {
     get(key: string, version: number) {
-      const runtime = runtimes.get(key);
-      if (!runtime) return undefined;
-      const execute = runtime.versions[version];
-      if (!execute)
-        throw new Error(`Unsupported ${key} connector version: ${version}`);
-      return execute;
+      return registry.resolve(key, version)?.execute;
     },
   };
 }
@@ -32,5 +23,7 @@ export const hostActionRuntimes = createHostActionRegistry([
   smtp,
   http,
   solana,
+  ...toolRuntimes,
+  ...tokenRuntimes,
 ]);
 export const hostActionRuntimeFor = hostActionRuntimes.get;

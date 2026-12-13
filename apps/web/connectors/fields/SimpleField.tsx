@@ -1,6 +1,7 @@
 "use client";
 import type { EventField } from "@repo/connectors/types";
 import { Select } from "../../components/Select";
+import { MappingInput } from "../../components/DataMapping";
 export function SimpleField({
   field,
   value,
@@ -35,26 +36,18 @@ export function SimpleField({
       </div>
     );
   return (
-    <label className="block">
+    <div className="block">
       {label}
-      {field.type === "textarea" ? (
-        <textarea
-          rows={5}
-          value={value}
-          onChange={(event) => onChange(event.target.value)}
-          placeholder={field.placeholder}
-          className={`${style} max-h-60 resize-y`}
-        />
-      ) : (
-        <input
-          type="text"
-          inputMode={field.type === "number" ? "numeric" : undefined}
-          value={value}
-          onChange={(event) => onChange(event.target.value)}
-          placeholder={field.placeholder}
-          className={style}
-        />
-      )}
-    </label>
+      <MappingInput
+        acceptsList={field.acceptsList}
+        label={field.label}
+        value={value}
+        onChange={onChange}
+        multiline={field.type === "textarea"}
+        inputMode={field.type === "number" ? "numeric" : undefined}
+        placeholder={field.placeholder}
+        className={`${style} ${field.type === "textarea" ? "max-h-60 resize-y" : ""}`}
+      />
+    </div>
   );
 }

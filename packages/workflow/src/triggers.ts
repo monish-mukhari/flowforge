@@ -1,4 +1,3 @@
-import { z } from "zod";
 export { WEBHOOK_EVENTS,triggerEvent,triggerConfig,triggerConfigErrors,pollHeaders,pollingConfigSchema } from "@repo/connectors/triggers";
 export type { WebhookEvent } from "@repo/connectors/triggers";
 export function atPath(value: unknown, dotted: string): unknown {

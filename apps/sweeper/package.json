@@ -14,6 +14,8 @@
   "license": "ISC",
   "description": "",
   "dependencies": {
+    "@prisma/client": "6.19.3",
+    "@repo/db": "*",
     "@types/kafkajs": "^1.9.0",
     "kafkajs": "^2.2.4",
     "pino": "^10.3.1",

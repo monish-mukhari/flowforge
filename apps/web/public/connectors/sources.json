@@ -1,4 +1,72 @@
 {
+  "github.svg": {
+    "provider": "Simple Icons",
+    "source": "https://raw.githubusercontent.com/simple-icons/simple-icons/develop/icons/github.svg"
+  },
+  "linear.svg": {
+    "provider": "Simple Icons",
+    "source": "https://raw.githubusercontent.com/simple-icons/simple-icons/develop/icons/linear.svg"
+  },
+  "todoist.svg": {
+    "provider": "Simple Icons",
+    "source": "https://raw.githubusercontent.com/simple-icons/simple-icons/develop/icons/todoist.svg"
+  },
+  "telegram.svg": {
+    "provider": "Simple Icons",
+    "source": "https://raw.githubusercontent.com/simple-icons/simple-icons/develop/icons/telegram.svg"
+  },
+  "discord.svg": {
+    "provider": "Simple Icons",
+    "source": "https://raw.githubusercontent.com/simple-icons/simple-icons/develop/icons/discord.svg"
+  },
+  "edit-fields.svg": {
+    "provider": "Tabler Icons",
+    "source": "https://raw.githubusercontent.com/tabler/tabler-icons/main/icons/outline/forms.svg"
+  },
+  "text-tools.svg": {
+    "provider": "Tabler Icons",
+    "source": "https://raw.githubusercontent.com/tabler/tabler-icons/main/icons/outline/letter-case.svg"
+  },
+  "date-time.svg": {
+    "provider": "Tabler Icons",
+    "source": "https://raw.githubusercontent.com/tabler/tabler-icons/main/icons/outline/calendar-time.svg"
+  },
+  "math.svg": {
+    "provider": "Tabler Icons",
+    "source": "https://raw.githubusercontent.com/tabler/tabler-icons/main/icons/outline/calculator.svg"
+  },
+  "crypto.svg": {
+    "provider": "Tabler Icons",
+    "source": "https://raw.githubusercontent.com/tabler/tabler-icons/main/icons/outline/fingerprint.svg"
+  },
+  "sort.svg": {
+    "provider": "Tabler Icons",
+    "source": "https://raw.githubusercontent.com/tabler/tabler-icons/main/icons/outline/sort-ascending.svg"
+  },
+  "limit.svg": {
+    "provider": "Tabler Icons",
+    "source": "https://raw.githubusercontent.com/tabler/tabler-icons/main/icons/outline/scissors.svg"
+  },
+  "remove-duplicates.svg": {
+    "provider": "Tabler Icons",
+    "source": "https://raw.githubusercontent.com/tabler/tabler-icons/main/icons/outline/copy-minus.svg"
+  },
+  "filter-list.svg": {
+    "provider": "Tabler Icons",
+    "source": "https://raw.githubusercontent.com/tabler/tabler-icons/main/icons/outline/filter.svg"
+  },
+  "summarize.svg": {
+    "provider": "Tabler Icons",
+    "source": "https://raw.githubusercontent.com/tabler/tabler-icons/main/icons/outline/sum.svg"
+  },
+  "aggregate.svg": {
+    "provider": "Tabler Icons",
+    "source": "https://raw.githubusercontent.com/tabler/tabler-icons/main/icons/outline/layers-union.svg"
+  },
+  "compare-lists.svg": {
+    "provider": "Tabler Icons",
+    "source": "https://raw.githubusercontent.com/tabler/tabler-icons/main/icons/outline/layers-difference.svg"
+  },
   "gmail.png": {
     "provider": "Google",
     "source": "https://www.gstatic.com/images/branding/product/2x/gmail_2020q4_48dp.png"

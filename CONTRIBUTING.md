@@ -7,13 +7,16 @@ never commit credentials or real email samples.
 
 ## Where changes belong
 
+Start with the [maintainability guide](docs/maintainability.md) for module
+boundaries, examples of SOLID in this repo, and the checks that run in CI.
+
 | Location                                                 | Responsibility                                                                              |
 | -------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
 | `packages/connectors/src/providers/<provider>/<service>` | Integration metadata, actions, validation, API calls, resource options, and trigger clients |
 | `packages/connectors/src/builtins`                       | Webhook, schedule, and workflow primitive definitions                                       |
 | `packages/connectors/src/catalog.ts`                     | Browser-safe definition registration and discovery                                          |
 | `packages/connectors/src/runtime.ts`                     | OAuth action and option-loader registration                                                 |
-| `packages/connectors/src/host-runtime.ts`                | Jona, SMTP, HTTP, and wallet action registration                                            |
+| `packages/connectors/src/host-runtime.ts`                | Host actions, token adapters and workflow tools                                             |
 | `packages/workflow`                                      | Provider-independent webhook/polling utilities and compatibility exports                    |
 | `packages/db`                                            | Persistence, encrypted credentials, token refresh locks, and credits                        |
 | `apps/primary-backend`                                   | Authentication, authorization, API routes, and workflow lifecycle                           |
@@ -33,7 +36,7 @@ version compatibility, and fixtures. For the architectural rationale, see
 2. Add provider fixtures for meaningful behavior: permissions, pagination, provider
    errors, template mapping, output limits, and request payloads. Never send real
    email, Slack messages, payments, or other external writes from automated tests.
-3. Run `npm run check-types`, `npm test`, and `npm run build`.
+3. Run `npm run verify` for workspace type checks, tests and production builds.
 4. For builder changes, inspect Setup → Configure → Test on desktop and mobile.
 5. Describe the resulting behavior, compatibility implications, and validation in
    your pull request. Run database migrations only when the schema changes; adding
@@ -41,5 +44,6 @@ version compatibility, and fixtures. For the architectural rationale, see
 
 Do not commit generated builds, `.env` files, provider tokens, temporary review
 scripts, or personal workflow data. Keep integration work separate from unrelated
-UI changes. The existing tests include three database-backed credit tests that
-are skipped unless their integration-test environment is configured.
+UI changes. Database integration suites require a disposable database. The
+`docker-smoke` job in [.github/workflows/ci.yml](.github/workflows/ci.yml)
+shows how CI prepares it and enables the suites.

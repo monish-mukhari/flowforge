@@ -1,0 +1,229 @@
+import { it, expect, vi, afterEach } from "vitest";
+import { executeConnectorAction } from "./connector-executors";
+import { testTokenConnection } from "@repo/connectors/token-runtimes";
+import {
+  tokenApps,
+  tokenConnection,
+  type TokenApp,
+} from "@repo/connectors/token-connections";
+
+const { findFirst, decrypt } = vi.hoisted(() => ({
+  findFirst: vi.fn(),
+  decrypt: vi.fn(),
+}));
+vi.mock("@repo/db/client", () => ({
+  default: { appConnection: { findFirst } },
+}));
+vi.mock("@repo/db/connection-crypto", () => ({
+  decryptConnectionCredentials: decrypt,
+}));
+const connectionId = "00000000-0000-4000-8000-000000000001";
+const tokens = {
+  github: "fixture-key",
+  linear: "fixture-key",
+  todoist: "fixture-key",
+  telegram: "123:fixture-key",
+  discord: "https://discord.com/api/webhooks/123/fixture-key",
+};
+const request = vi.fn();
+function run(app: TokenApp, event: string, fields: Record<string, string>) {
+  vi.stubGlobal("fetch", request);
+  findFirst.mockResolvedValue({ encryptedCredentials: "sealed" });
+  decrypt.mockReturnValue({ token: tokens[app] });
+  return executeConnectorAction({
+    actionType: app,
+    connectorVersion: 1,
+    userId: 1,
+    idempotencyKey: "test",
+    actionMetadata: { connectionId, event, ...fields },
+    runMetadata: { title: 'Hello "Ada"' },
+  });
+}
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.resetAllMocks();
+});
+const cases: [
+  TokenApp,
+  string,
+  Record<string, string>,
+  string,
+  unknown,
+  Record<string, unknown>,
+][] = [
+  [
+    "github",
+    "create_issue",
+    { repository: "team/app", title: "{title}" },
+    "/repos/team/app/issues",
+    { id: 1, number: 4 },
+    { number: 4 },
+  ],
+  [
+    "github",
+    "get_issue",
+    { repository: "team/app", number: "4" },
+    "/issues/4",
+    { id: 1, number: 4, title: "Issue" },
+    { title: "Issue" },
+  ],
+  [
+    "github",
+    "comment",
+    { repository: "team/app", number: "4", text: "{title}" },
+    "/issues/4/comments",
+    { id: 2, body: "hello" },
+    { number: 4, body: "hello" },
+  ],
+  [
+    "linear",
+    "teams",
+    {},
+    "/graphql",
+    { data: { teams: { nodes: [{ id: "a" }] } } },
+    { count: 1 },
+  ],
+  [
+    "linear",
+    "get_issue",
+    { issueId: "ENG-1" },
+    "/graphql",
+    { data: { issue: { id: "a" } } },
+    { id: "a" },
+  ],
+  [
+    "linear",
+    "create_issue",
+    { teamId: "abc", title: "{title}" },
+    "/graphql",
+    { data: { issueCreate: { success: true, issue: { id: "abc" } } } },
+    { id: "abc" },
+  ],
+  [
+    "todoist",
+    "create_task",
+    { title: "{title}" },
+    "/api/v1/tasks",
+    { id: "a" },
+    { taskId: "a" },
+  ],
+  [
+    "todoist",
+    "get_task",
+    { taskId: "a" },
+    "/tasks/a",
+    { id: "a", content: "Example" },
+    { title: "Example" },
+  ],
+  [
+    "todoist",
+    "close",
+    { taskId: "a" },
+    "/tasks/a/close",
+    null,
+    { completed: true },
+  ],
+  [
+    "todoist",
+    "reopen",
+    { taskId: "a" },
+    "/tasks/a/reopen",
+    null,
+    { completed: false },
+  ],
+  [
+    "telegram",
+    "get_chat",
+    { chatId: "-123" },
+    "/getChat",
+    { ok: true, result: { id: -123, title: "Chat" } },
+    { chatId: "-123" },
+  ],
+  [
+    "telegram",
+    "send_message",
+    { chatId: "-123", text: "{title}" },
+    "/sendMessage",
+    { ok: true, result: { chat: { id: -123 }, message_id: 3 } },
+    { messageId: 3 },
+  ],
+  [
+    "discord",
+    "send_message",
+    { text: "{title}" },
+    "?wait=true",
+    { id: "123", channel_id: "4" },
+    { messageId: "123" },
+  ],
+];
+it.each(cases)(
+  "%s %s uses saved credentials and returns mappable data",
+  async (app, event, fields, path, response, expected) => {
+    request.mockResolvedValue(
+      response ? Response.json(response) : new Response(null, { status: 204 }),
+    );
+    const output = await run(app, event, fields);
+    expect(output).toMatchObject(expected);
+    expect(JSON.stringify(output)).not.toContain("fixture-key");
+    expect(findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ connectorKey: app, id: connectionId }),
+      }),
+    );
+    const [url, options] = request.mock.calls[0]!;
+    expect(url.endsWith(path)).toBe(true);
+    expect(options.redirect).toBe("error");
+    if (fields.title || fields.text)
+      expect(options.body).toContain(JSON.stringify('Hello "Ada"'));
+    if (app === "discord")
+      expect(JSON.parse(options.body).allowed_mentions).toEqual({ parse: [] });
+    if (app === "linear")
+      expect(options.headers.Authorization).toBe(tokens.linear);
+    if (app === "github" || app === "todoist")
+      expect(options.headers.Authorization).toBe("Bearer fixture-key");
+  },
+);
+it.each(tokenApps)(
+  "checks %s credentials without sending a message or creating a record",
+  async (app) => {
+    vi.stubGlobal("fetch", request);
+    request.mockResolvedValue(
+      Response.json({
+        id: "1",
+        results: [],
+        data: { viewer: { id: "1" } },
+        ok: true,
+        result: { id: 1 },
+      }),
+    );
+    await testTokenConnection(app, tokens[app]);
+    const [, options] = request.mock.calls[0]!;
+    if (app === "linear")
+      expect(JSON.parse(options.body).query).toContain("viewer");
+    else expect(options.method).toBe("GET");
+  },
+);
+it("rejects arbitrary webhook destinations, extra secrets and invalid mapped repository paths", async () => {
+  expect(
+    tokenConnection.safeParse({
+      connectorKey: "discord",
+      name: "x",
+      credentials: { token: "https://example.com/api/webhooks/123/key" },
+    }).success,
+  ).toBe(false);
+  await expect(
+    run("github", "create_issue", { repository: "{title}", title: "ok" }),
+  ).rejects.toThrow("owner/repository");
+  await expect(
+    run("discord", "send_message", { text: "Hello", token: "secret" }),
+  ).rejects.toThrow("Connections");
+  expect(request).not.toHaveBeenCalled();
+});
+it("hides credentials and prevents automatic retries on ambiguous writes", async () => {
+  request.mockRejectedValue(new Error(tokens.discord));
+  const error = await run("discord", "send_message", { text: "Hello" }).catch(
+    (e) => e,
+  );
+  expect(error.code).toBe("PROVIDER_WRITE_UNCERTAIN");
+  expect(error.message).not.toContain("fixture-key");
+});

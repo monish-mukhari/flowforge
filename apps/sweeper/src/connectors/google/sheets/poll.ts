@@ -1,3 +1,4 @@
+import { queuedSteps, type SnapshotAction } from "@repo/db/queued-steps";
 import prisma from "@repo/db/client";
 import { accessibleOAuthToken } from "@repo/db/oauth-connection";
 import {
@@ -37,12 +38,7 @@ export async function runSheetsTrigger(
   if (!ownedState) return;
   const definition = version.definition as {
     trigger: { triggerMetadata: unknown };
-    actions: Array<{
-      availableActionId: string;
-      sortingOrder: number;
-      connectorVersion?: number;
-      actionMetadata?: unknown;
-    }>;
+    actions: SnapshotAction[];
   };
   let intervalSeconds = 60;
   try {
@@ -118,17 +114,7 @@ export async function runSheetsTrigger(
                 },
               } as Prisma.InputJsonValue,
               idempotencyKey: key,
-              status: "QUEUED",
-              steps: {
-                create: definition.actions.map((action) => ({
-                  sortingOrder: action.sortingOrder,
-                  actionType: action.availableActionId,
-                  connectorVersion: action.connectorVersion ?? 1,
-                  input: (action.actionMetadata ?? {}) as Prisma.InputJsonValue,
-                  idempotencyKey: `${key}:${action.sortingOrder}`,
-                })),
-              },
-              zapRunOutbox: { create: { stage: 0 } },
+              ...queuedSteps(definition.actions, key),
             },
           });
         }
