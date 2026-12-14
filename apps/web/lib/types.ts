@@ -131,6 +131,8 @@ export type RunStep = {
   attemptCount: number;
   maxAttempts: number;
   nextAttemptAt: string;
+  startedAt?: string | null;
+  completedAt?: string | null;
   lastError: string | null;
   attempts: RunAttempt[];
 };
@@ -145,6 +147,12 @@ export type WorkflowRun = {
   startedAt: string | null;
   completedAt: string | null;
   workflowVersion: { version: number } | null;
+  definitionSnapshot?: {
+    trigger?: {
+      availableTriggerId?: string;
+      triggerMetadata?: Record<string, unknown>;
+    };
+  } | null;
   steps: RunStep[];
   zap?: { id: string; name: string };
 };

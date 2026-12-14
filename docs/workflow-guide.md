@@ -2,6 +2,25 @@
 
 This guide covers workflow configuration, provider connections, testing, and execution behavior. For local setup, see the [project README](../README.md). For provider approval and production configuration, see the [production runbook](production-runbook.md).
 
+## Visual run monitoring
+
+Expand a run in **Run history** or a workflow's **Recent runs** to see its
+execution map. The connected app cards follow the recorded action order, folding
+onto additional rows on smaller screens. The graph shows the received trigger,
+successful, running, waiting and retrying actions, plus failures and downstream
+steps that did not run after a failure. It does not imply parallel execution.
+
+Select a card or an entry in **All steps** to inspect input templates, outputs,
+attempts and errors. Run status refreshes every five seconds; active elapsed
+timers tick every second. Elapsed time includes retries and time between attempts.
+The progress line counts successful actions rather than estimating how much of an
+individual action has finished. Completed durations stop at the recorded finish.
+
+Zoom, fit, drag to pan or open fullscreen to navigate larger workflows. **Follow
+active** keeps the current running or retrying action in view; selecting a step or
+panning disables it. Arrow keys navigate graph cards in execution order. The
+layout supports light and dark themes, narrow screens and reduced motion.
+
 ## Configure and test workflows
 
 Slack, Google Sheets, and Gmail accounts can be connected directly from Setup in a

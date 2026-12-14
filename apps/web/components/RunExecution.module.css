@@ -1,0 +1,553 @@
+.execution {
+  min-width: 0;
+}
+.graph {
+  overflow: hidden;
+  border: 1px solid rgb(var(--border-strong));
+  border-radius: 10px;
+  background: rgb(var(--surface));
+}
+.graph:fullscreen {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: 16px;
+  background: rgb(var(--background));
+}
+.graph:fullscreen .viewport {
+  flex: 1;
+  max-height: none;
+}
+.toolbar {
+  padding: 16px 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.eyebrow {
+  color: rgb(var(--subtle));
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.summary {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-top: 5px;
+  font-size: 13px;
+}
+.summary strong {
+  font-weight: 500;
+}
+.live {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: rgb(var(--secondary));
+}
+.live > span {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: rgb(var(--warning));
+  box-shadow: 0 0 0 3px rgb(var(--warning) / 0.1);
+}
+.controls,
+.zoomControls {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.controls button {
+  height: 30px;
+  min-width: 30px;
+  padding: 0 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px solid rgb(var(--border));
+  background: rgb(var(--surface));
+  border-radius: 5px;
+  color: rgb(var(--secondary));
+  font-size: 11px;
+}
+.controls button:hover {
+  color: rgb(var(--foreground));
+  background: rgb(var(--surface-strong));
+}
+.controls button[aria-pressed="true"] {
+  background: rgb(var(--accent-soft));
+  border-color: rgb(var(--accent-border));
+  color: rgb(var(--accent-ink));
+}
+.controls button:disabled {
+  opacity: 0.35;
+}
+.zoomControls {
+  gap: 0;
+}
+.zoomControls button {
+  border-radius: 0;
+}
+.zoomControls button + button {
+  border-left: none;
+}
+.zoomControls button:first-child {
+  border-radius: 5px 0 0 5px;
+}
+.zoomControls button:last-child {
+  border-radius: 0 5px 5px 0;
+}
+.progress {
+  height: 2px;
+  background: rgb(var(--border));
+}
+.progress span {
+  display: block;
+  height: 100%;
+  background: rgb(var(--success));
+  transition: width 0.4s ease;
+}
+.viewport {
+  max-height: 484px;
+  min-height: 180px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  cursor: grab;
+  background-color: rgb(var(--background));
+  background-image: radial-gradient(
+    rgb(var(--border-strong) / 0.6) 0.75px,
+    transparent 0.75px
+  );
+  background-size: 18px 18px;
+  scrollbar-width: thin;
+}
+.viewport:active {
+  cursor: grabbing;
+}
+.canvas {
+  position: relative;
+  transform-origin: top left;
+}
+.edges {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+.edge {
+  color: rgb(var(--border-strong));
+}
+.edge path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+}
+.edge[data-state="SUCCEEDED"] {
+  color: rgb(var(--success) / 0.65);
+}
+.edge[data-state="RUNNING"],
+.edge[data-state="RETRY_SCHEDULED"] {
+  color: rgb(var(--warning));
+}
+.edge[data-state="RUNNING"] > path {
+  stroke-dasharray: 5 5;
+  animation: travel 1s linear infinite;
+}
+.edge[data-state="FAILED"],
+.edge[data-state="DEAD_LETTER"] {
+  color: rgb(var(--danger));
+}
+.edge[data-state="BLOCKED"] > path {
+  stroke-dasharray: 4 4;
+  opacity: 0.55;
+}
+.node {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  padding: 12px 14px;
+  text-align: left;
+  background: rgb(var(--surface));
+  border: 1px solid rgb(var(--border-strong));
+  border-radius: 8px;
+  box-shadow: 0 2px 4px rgb(0 0 0 / 0.04);
+  color: rgb(var(--foreground));
+  cursor: pointer;
+  transition:
+    border-color 0.2s,
+    box-shadow 0.2s,
+    background 0.2s;
+}
+.node:hover {
+  border-color: rgb(var(--secondary));
+  box-shadow: 0 4px 14px rgb(0 0 0 / 0.08);
+}
+.node[aria-pressed="true"] {
+  outline: 2px solid rgb(var(--accent-ink) / 0.7);
+  outline-offset: 3px;
+}
+.node[data-state="RUNNING"] {
+  border-color: rgb(var(--warning));
+  background: linear-gradient(
+    110deg,
+    rgb(var(--warning-soft)),
+    rgb(var(--surface))
+  );
+  box-shadow: 0 0 0 3px rgb(var(--warning) / 0.07);
+}
+.node[data-state="FAILED"],
+.node[data-state="DEAD_LETTER"] {
+  border-color: rgb(var(--danger-border));
+  background: rgb(var(--danger-soft));
+}
+.node[data-state="BLOCKED"] {
+  border-style: dashed;
+}
+.nodeTop {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.nodeTop > [role="img"] {
+  flex-shrink: 0;
+}
+.nodeApp {
+  font-size: 11px;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nodeNumber {
+  margin-left: auto;
+  font-size: 9px;
+  color: rgb(var(--subtle));
+  letter-spacing: 0.04em;
+}
+.nodeTitle {
+  font-size: 12px;
+  font-weight: 600;
+  margin-top: 8px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.nodeBottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  margin-top: auto;
+  font-size: 10px;
+}
+.state {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: rgb(var(--subtle));
+}
+[data-state="SUCCEEDED"] > .state,
+[data-state="SUCCEEDED"] .nodeBottom > .state {
+  color: rgb(var(--success));
+}
+[data-state="RUNNING"] > .state,
+[data-state="RUNNING"] .nodeBottom > .state,
+[data-state="RETRY_SCHEDULED"] > .state,
+[data-state="RETRY_SCHEDULED"] .nodeBottom > .state {
+  color: rgb(var(--warning));
+}
+[data-state="FAILED"] > .state,
+[data-state="FAILED"] .nodeBottom > .state,
+[data-state="DEAD_LETTER"] > .state,
+[data-state="DEAD_LETTER"] .nodeBottom > .state {
+  color: rgb(var(--danger));
+}
+.duration,
+.listTime {
+  font-variant-numeric: tabular-nums;
+  color: rgb(var(--subtle));
+}
+.legend {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding: 10px 18px;
+  border-top: 1px solid rgb(var(--border));
+  font-size: 10px;
+  color: rgb(var(--subtle));
+}
+.legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.legend i {
+  height: 6px;
+  width: 6px;
+  border-radius: 50%;
+  background: rgb(var(--border-strong));
+}
+.legend i[data-state="SUCCEEDED"] {
+  background: rgb(var(--success));
+}
+.legend i[data-state="RUNNING"],
+.legend i[data-state="RETRY_SCHEDULED"] {
+  background: rgb(var(--warning));
+}
+.legend i[data-state="FAILED"] {
+  background: rgb(var(--danger));
+}
+.legend .hint {
+  margin-left: auto;
+}
+.inspector {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  margin-top: 16px;
+  border: 1px solid rgb(var(--border));
+  border-radius: 8px;
+  overflow: hidden;
+  background: rgb(var(--surface));
+}
+.stepList {
+  padding: 12px 8px;
+  border-right: 1px solid rgb(var(--border));
+  max-height: 520px;
+  overflow: auto;
+}
+.listHeading {
+  display: flex;
+  justify-content: space-between;
+  color: rgb(var(--subtle));
+  font-size: 11px;
+  padding: 0 10px 10px;
+}
+.stepList > button {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  padding: 9px 10px;
+  border-radius: 5px;
+  border: 1px solid transparent;
+}
+.stepList > button:hover {
+  background: rgb(var(--surface-muted));
+}
+.stepList > button[aria-current="step"] {
+  background: rgb(var(--accent-soft));
+  border-color: rgb(var(--accent-border));
+}
+.listText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.listText strong {
+  font-size: 11px;
+  font-weight: 500;
+}
+.listText small {
+  color: rgb(var(--subtle));
+  font-size: 10px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.listTime {
+  margin-left: auto;
+  flex-shrink: 0;
+  font-size: 9px;
+}
+.detail {
+  padding: 20px;
+  min-width: 0;
+}
+.detailHeading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.detailHeading h3 {
+  font-size: 16px;
+  font-weight: 500;
+  margin-top: 4px;
+}
+.stateBadge {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  border: 1px solid rgb(var(--border));
+  border-radius: 20px;
+  padding: 4px 8px;
+  font-size: 10px;
+  color: rgb(var(--subtle));
+}
+.stateBadge[data-state="SUCCEEDED"] {
+  color: rgb(var(--success));
+  background: rgb(var(--success-soft));
+  border-color: rgb(var(--success-border));
+}
+.stateBadge[data-state="RUNNING"],
+.stateBadge[data-state="RETRY_SCHEDULED"] {
+  color: rgb(var(--warning));
+  background: rgb(var(--warning-soft));
+  border-color: rgb(var(--warning-border));
+}
+.stateBadge[data-state="FAILED"],
+.stateBadge[data-state="DEAD_LETTER"] {
+  color: rgb(var(--danger));
+  background: rgb(var(--danger-soft));
+  border-color: rgb(var(--danger-border));
+}
+.facts {
+  display: flex;
+  gap: 20px;
+  flex-wrap: wrap;
+  padding: 14px 0;
+  margin-top: 6px;
+  font-size: 11px;
+  color: rgb(var(--subtle));
+}
+.facts strong {
+  margin-left: 6px;
+  font-weight: 500;
+  color: rgb(var(--foreground));
+}
+.dataGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.json {
+  min-width: 0;
+}
+.json h4 {
+  color: rgb(var(--subtle));
+  font-size: 10px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin-bottom: 8px;
+}
+.json pre {
+  max-height: 260px;
+  min-height: 80px;
+  overflow: auto;
+  font-size: 11px;
+  line-height: 1.7;
+  padding: 12px;
+  border: 1px solid rgb(var(--border));
+  border-radius: 5px;
+  background: rgb(var(--background));
+  color: rgb(var(--secondary));
+}
+.error {
+  margin: 10px 0;
+  padding: 10px 12px;
+  border-radius: 5px;
+  background: rgb(var(--danger-soft));
+  color: rgb(var(--danger));
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+.pendingMessage,
+.graphMessage {
+  color: rgb(var(--secondary));
+  font-size: 11px;
+  margin: 0 0 16px;
+}
+.graphMessage {
+  padding: 12px 18px;
+  margin: 0;
+}
+.attempts {
+  margin-top: 18px;
+  border-top: 1px solid rgb(var(--border));
+  padding-top: 14px;
+  font-size: 11px;
+  color: rgb(var(--secondary));
+}
+.attempts summary {
+  cursor: pointer;
+}
+.attempt {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 0;
+  border-bottom: 1px solid rgb(var(--border));
+}
+.attempt time {
+  margin-left: auto;
+}
+.attempt > p {
+  width: 100%;
+  margin: 0;
+}
+.spin {
+  animation: rotate 1.2s linear infinite;
+}
+@keyframes rotate {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes travel {
+  to {
+    stroke-dashoffset: -20;
+  }
+}
+@media (max-width: 640px) {
+  .toolbar {
+    padding: 14px;
+    gap: 12px;
+  }
+  .controls {
+    flex-wrap: wrap;
+  }
+  .inspector {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .stepList {
+    max-height: 185px;
+    border-right: none;
+    border-bottom: 1px solid rgb(var(--border));
+  }
+  .detail {
+    padding: 16px;
+  }
+  .dataGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .legend {
+    gap: 10px;
+  }
+  .legend .hint {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spin,
+  .edge[data-state="RUNNING"] > path {
+    animation: none;
+  }
+  .node,
+  .progress span {
+    transition: none;
+  }
+}

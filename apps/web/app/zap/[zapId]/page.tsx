@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
+import { RunExecution } from "../../../components/RunExecution";
 import { Select } from "../../../components/Select";
 import { DashboardShell } from "../../../components/DashboardShell";
 import { AppIcon } from "../../../components/AppIcon";
@@ -671,58 +672,7 @@ export default function ZapDetails() {
                               {run.lastError}
                             </div>
                           )}
-                          <div className="space-y-2">
-                            {run.steps.map((step) => (
-                              <details key={step.id} className="card p-3">
-                                <summary className="cursor-pointer text-sm font-medium">
-                                  {step.sortingOrder + 1}. {step.actionType} —{" "}
-                                  {step.status.replace("_", " ")} (
-                                  {step.attemptCount}/{step.maxAttempts}{" "}
-                                  attempts)
-                                </summary>
-                                <div className="mt-3 grid gap-3 md:grid-cols-2">
-                                  <JsonPanel
-                                    label="Resolved input template"
-                                    value={step.input}
-                                  />
-                                  <JsonPanel
-                                    label="Output"
-                                    value={step.output}
-                                  />
-                                </div>
-                                {step.attempts.length > 0 && (
-                                  <div className="mt-3 space-y-1 text-xs text-secondary">
-                                    {step.attempts.map((attempt) => (
-                                      <div
-                                        key={attempt.id}
-                                        className="flex flex-wrap gap-2"
-                                      >
-                                        <strong>
-                                          Attempt {attempt.attemptNumber}
-                                        </strong>
-                                        <span>
-                                          {attempt.status.replace("_", " ")}
-                                        </span>
-                                        {attempt.errorMessage && (
-                                          <span className="text-danger">
-                                            {attempt.errorMessage}
-                                          </span>
-                                        )}
-                                      </div>
-                                    ))}
-                                  </div>
-                                )}
-                              </details>
-                            ))}
-                          </div>
-                          <details className="mt-3">
-                            <summary className="cursor-pointer text-xs font-medium text-accent-ink">
-                              View webhook payload
-                            </summary>
-                            <pre className="mt-2 max-h-56 overflow-auto rounded-lg bg-surface-muted p-3 font-mono text-xs text-secondary">
-                              {JSON.stringify(run.metadata, null, 2)}
-                            </pre>
-                          </details>
+                          <RunExecution run={run} />
                           {["FAILED", "DEAD_LETTER"].includes(run.status) && (
                             <button
                               type="button"
@@ -838,36 +788,6 @@ function RunStatus({ status }: { status: WorkflowRun["status"] }) {
     >
       {status.replace("_", " ")}
     </span>
-  );
-}
-
-function JsonPanel({ label, value }: { label: string; value: unknown }) {
-  const signature =
-    value &&
-    typeof value === "object" &&
-    !Array.isArray(value) &&
-    typeof (value as { signature?: unknown }).signature === "string"
-      ? (value as { signature: string }).signature
-      : null;
-  return (
-    <div>
-      <div className="mb-1 text-xs font-medium uppercase tracking-wider text-subtle">
-        {label}
-      </div>
-      <pre className="max-h-44 overflow-auto rounded-lg bg-surface-muted p-3 font-mono text-xs text-secondary">
-        {value == null ? "—" : JSON.stringify(value, null, 2)}
-      </pre>
-      {signature && (
-        <a
-          href={`https://explorer.solana.com/tx/${encodeURIComponent(signature)}?cluster=devnet`}
-          target="_blank"
-          rel="noreferrer"
-          className="mt-2 inline-block text-xs font-medium text-accent-ink hover:underline"
-        >
-          View transfer on Solana Explorer
-        </a>
-      )}
-    </div>
   );
 }
 

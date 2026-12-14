@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { RunExecution } from "../../components/RunExecution";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Select } from "../../components/Select";
@@ -334,45 +335,7 @@ function RunHistoryContent() {
                         {run.lastError}
                       </div>
                     )}
-                    <JsonPanel label="Trigger payload" value={run.metadata} />
-                    <div className="mt-4 space-y-2">
-                      {run.steps.map((step) => (
-                        <details key={step.id} className="card p-3">
-                          <summary className="cursor-pointer text-sm font-medium">
-                            {step.sortingOrder + 1}. {step.actionType} -{" "}
-                            {formatStatus(step.status)} ({step.attemptCount}/
-                            {step.maxAttempts} attempts)
-                          </summary>
-                          <div className="mt-3 grid gap-3 md:grid-cols-2">
-                            <JsonPanel
-                              label="Input template"
-                              value={step.input}
-                            />
-                            <JsonPanel label="Output" value={step.output} />
-                          </div>
-                          {step.attempts.length > 0 && (
-                            <div className="mt-3 space-y-1 text-xs text-secondary">
-                              {step.attempts.map((attempt) => (
-                                <div
-                                  key={attempt.id}
-                                  className="flex flex-wrap gap-2"
-                                >
-                                  <strong>
-                                    Attempt {attempt.attemptNumber}
-                                  </strong>
-                                  <span>{formatStatus(attempt.status)}</span>
-                                  {attempt.errorMessage && (
-                                    <span className="text-danger">
-                                      {attempt.errorMessage}
-                                    </span>
-                                  )}
-                                </div>
-                              ))}
-                            </div>
-                          )}
-                        </details>
-                      ))}
-                    </div>
+                    <RunExecution run={run} />
                     {run.zap && (
                       <Link
                         href={`/zap/${run.zap.id}`}
@@ -487,34 +450,5 @@ function RunStatus({ status }: { status: WorkflowRun["status"] }) {
     >
       {formatStatus(status)}
     </span>
-  );
-}
-function JsonPanel({ label, value }: { label: string; value: unknown }) {
-  const signature =
-    value &&
-    typeof value === "object" &&
-    !Array.isArray(value) &&
-    typeof (value as { signature?: unknown }).signature === "string"
-      ? (value as { signature: string }).signature
-      : null;
-  return (
-    <div>
-      <div className="mb-1 text-xs font-medium uppercase tracking-wider text-subtle">
-        {label}
-      </div>
-      <pre className="max-h-44 overflow-auto rounded-lg bg-surface-muted p-3 font-mono text-xs text-secondary">
-        {value == null ? "--" : JSON.stringify(value, null, 2)}
-      </pre>
-      {signature && (
-        <a
-          href={`https://explorer.solana.com/tx/${encodeURIComponent(signature)}?cluster=devnet`}
-          target="_blank"
-          rel="noreferrer"
-          className="mt-2 inline-block text-xs font-medium text-accent-ink hover:underline"
-        >
-          View transfer on Solana Explorer
-        </a>
-      )}
-    </div>
   );
 }
