@@ -135,8 +135,15 @@ export async function executeSheetsAction(
       { majorDimension: "ROWS", values: [rowValues(metadata.values!)] },
       { valueInputOption: "USER_ENTERED", insertDataOption: "INSERT_ROWS" },
     );
+  // Worksheet IDs are non-negative int32 identifiers, not bounded row indexes.
+  const selectedSheetId = z.coerce
+    .number()
+    .int()
+    .min(0)
+    .max(2_147_483_647)
+    .parse(metadata.sheetId);
   const properties = (await sheetProperties(api, spreadsheetId)).sheets.find(
-    (item) => item.properties.sheetId === integer(metadata.sheetId!),
+    (item) => item.properties.sheetId === selectedSheetId,
   )?.properties;
   if (!properties)
     throw new ProviderActionError(

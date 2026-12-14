@@ -117,7 +117,7 @@ function gmailFixture(replyTo?: string) {
     client: new GmailClient("fixture-secret", fetcher as typeof fetch),
   };
 }
-function sheetsFixture() {
+function sheetsFixture(sheetId = 7) {
   const fetcher = vi.fn(
     async (input: string | URL | Request, init?: RequestInit) => {
       const url = new URL(String(input)),
@@ -136,7 +136,7 @@ function sheetsFixture() {
           sheets: [
             {
               properties: {
-                sheetId: 7,
+                sheetId,
                 title: "Orders",
                 gridProperties: { rowCount: 100, columnCount: 2 },
               },
@@ -524,6 +524,61 @@ describe("Gmail action execution", () => {
   });
 });
 describe("Google Sheets action execution", () => {
+  it.each([1_014_285_357, 2_147_483_647])(
+    "reads a worksheet with a large valid ID: %s",
+    async (sheetId) => {
+      const { api, fetcher } = sheetsFixture(sheetId);
+      const result = await executeSheetsAction(api, {
+        ...base,
+        sheetId: String(sheetId),
+        event: "get_range",
+        a1Range: "A2:A501",
+      });
+      expect(result.values).toBeTruthy();
+      expect(
+        fetcher.mock.calls.some(([url]) =>
+          decodeURIComponent(String(url)).includes("'Orders'!A2:A501"),
+        ),
+      ).toBe(true);
+    },
+  );
+  it("preserves a large worksheet ID in sheet property updates", async () => {
+    const { api, fetcher } = sheetsFixture(1_014_285_357);
+    await executeSheetsAction(api, {
+      ...base,
+      sheetId: "1014285357",
+      event: "rename_sheet",
+      title: "Reviewed",
+    });
+    const write = fetcher.mock.calls.find(
+      ([, init]) => init?.method === "POST",
+    );
+    expect(
+      JSON.parse(String(write![1]!.body)).requests[0].updateSheetProperties
+        .properties,
+    ).toMatchObject({ sheetId: 1_014_285_357, title: "Reviewed" });
+  });
+  it.each(["-1", "1.5", "2147483648"])(
+    "rejects an invalid worksheet ID before calling Google: %s",
+    async (sheetId) => {
+      const { api, fetcher } = sheetsFixture();
+      await expect(
+        executeSheetsAction(api, { ...base, sheetId, event: "get_range" }),
+      ).rejects.toThrow();
+      expect(fetcher).not.toHaveBeenCalled();
+    },
+  );
+  it("retains the row-number limit independently of worksheet IDs", async () => {
+    const { api } = sheetsFixture(1_014_285_357);
+    await expect(
+      executeSheetsAction(api, {
+        ...base,
+        sheetId: "1014285357",
+        event: "get_row",
+        row: "1000001",
+      }),
+    ).rejects.toThrow();
+  });
   it.each(SHEETS_ACTIONS.map((event) => event.value))(
     "executes %s against the Sheets API",
     async (event) => {
