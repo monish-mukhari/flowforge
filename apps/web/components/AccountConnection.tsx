@@ -26,7 +26,9 @@ export function AccountConnection({
   onUpdated: (connections: AppConnection[]) => void;
 }) {
   const name = connectorDefinition(provider)?.name || provider;
-  const tokenApp = tokenApps.find((key) => key === provider);
+  const tokenApp = connectorDefinition(provider)?.oauthProvider
+    ? undefined
+    : tokenApps.find((key) => key === provider);
   const selected = connections.find(
     (item) => item.id === value && item.connectorKey === provider,
   );

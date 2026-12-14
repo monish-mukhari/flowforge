@@ -63,7 +63,7 @@ export type ConnectorDefinition = {
   description: string;
   image: string;
   authType: "NONE" | "OPTIONAL_CONNECTION" | "OAUTH2" | "TOKEN";
-  oauthProvider?: "slack" | "google-sheets" | "gmail";
+  oauthProvider?: import("./credentials").OAuthProvider;
   triggerOnly?: boolean;
   internal?: boolean;
   fields: ConnectorField[];

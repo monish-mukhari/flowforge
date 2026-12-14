@@ -42,6 +42,14 @@ const config = z
     SLACK_CLIENT_SECRET: z.string().optional(),
     GOOGLE_CLIENT_ID: z.string().optional(),
     GOOGLE_CLIENT_SECRET: z.string().optional(),
+    GITHUB_CLIENT_ID: z.string().optional(),
+    GITHUB_CLIENT_SECRET: z.string().optional(),
+    LINEAR_CLIENT_ID: z.string().optional(),
+    LINEAR_CLIENT_SECRET: z.string().optional(),
+    TODOIST_CLIENT_ID: z.string().optional(),
+    TODOIST_CLIENT_SECRET: z.string().optional(),
+    DISCORD_CLIENT_ID: z.string().optional(),
+    DISCORD_CLIENT_SECRET: z.string().optional(),
   })
   .parse(process.env);
 if (config.APP_ENV === "production" && !config.CONNECTION_ENCRYPTION_KEY)
@@ -51,6 +59,10 @@ if (config.APP_ENV === "production" && !config.SOLANA_WALLET_ENCRYPTION_KEY)
 for (const [provider, clientId, clientSecret] of [
   ["Slack", config.SLACK_CLIENT_ID, config.SLACK_CLIENT_SECRET],
   ["Google", config.GOOGLE_CLIENT_ID, config.GOOGLE_CLIENT_SECRET],
+  ["GitHub", config.GITHUB_CLIENT_ID, config.GITHUB_CLIENT_SECRET],
+  ["Linear", config.LINEAR_CLIENT_ID, config.LINEAR_CLIENT_SECRET],
+  ["Todoist", config.TODOIST_CLIENT_ID, config.TODOIST_CLIENT_SECRET],
+  ["Discord", config.DISCORD_CLIENT_ID, config.DISCORD_CLIENT_SECRET],
 ] as const)
   if (Boolean(clientId) !== Boolean(clientSecret))
     throw new Error(

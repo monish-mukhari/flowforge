@@ -45,6 +45,7 @@ export function tokenDefinition<K extends string>(options: {
   };
   validateField?: ActionValidation["field"];
   messageLimit?: number;
+  oauthProvider?: import("../credentials").OAuthProvider;
 }) {
   const { key, name, description, actions, credential } = options;
   const validation: ActionValidation = {
@@ -80,7 +81,8 @@ export function tokenDefinition<K extends string>(options: {
     version: 1,
     description,
     image: key,
-    authType: "TOKEN",
+    authType: options.oauthProvider ? "OAUTH2" : "TOKEN",
+    oauthProvider: options.oauthProvider,
     fields: [
       {
         key: "connectionId",

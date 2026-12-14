@@ -128,9 +128,16 @@ describe("connector registration and compatibility", () => {
       const oauth = integrationRuntimeFor(definition.key, definition.version);
       const host = hostActionRuntimeFor(definition.key, definition.version);
       expect([oauth, host].filter(Boolean), definition.key).toHaveLength(1);
-      expect(Boolean(oauth), definition.key).toBe(
-        definition.authType === "OAUTH2",
-      );
+      // Authentication and execution are separate: token adapters also accept
+      // OAuth credentials resolved and refreshed by the host.
+      if (oauth) expect(definition.authType, definition.key).toBe("OAUTH2");
+      if (definition.authType === "OAUTH2") {
+        expect(definition.oauthProvider, definition.key).toBeTruthy();
+        expect(
+          oauthService(definition.oauthProvider!),
+          definition.key,
+        ).toBeTruthy();
+      }
     }
   });
   it("keeps old catalog imports and saved event IDs compatible", () => {

@@ -72,7 +72,11 @@ export function tokenRuntime<K extends string>(
     signal?: AbortSignal,
   ) {
     const app = def.key;
-    if (!def.credential.valid(token))
+    if (
+      !def.credential.valid(
+        def.key === "linear" ? token.replace(/^Bearer /, "") : token,
+      )
+    )
       throw new ProviderActionError("Reconnect this account in Connections.");
     // Webhook URLs and bot tokens are secrets. Never surface raw transport errors or response bodies.
     try {
@@ -117,6 +121,13 @@ export function tokenRuntime<K extends string>(
           String(raw.connectionId),
           def.key,
         );
+        if (def.key === "telegram" && !fields.chatId) {
+          fields.chatId = String(credentials.telegramUserId ?? "");
+          if (!fields.chatId)
+            throw new ProviderActionError(
+              "Enter a Telegram chat ID or reconnect with Telegram sign-in.",
+            );
+        }
         return call(
           String(credentials.token ?? ""),
           event.value,

@@ -10,6 +10,7 @@ import { integrationRuntimeFor } from "@repo/connectors/runtime";
 import prisma from "@repo/db/client";
 import { decryptConnectionCredentials } from "@repo/db/connection-crypto";
 import { getConnectionAccessToken } from "@repo/db/connection-oauth";
+import { oauthService, type OAuthProvider } from "@repo/connectors/credentials";
 import { z } from "zod";
 import { parse } from "./parser";
 import { sendEmail } from "./email";
@@ -60,7 +61,26 @@ export async function executeConnectorAction(input: ActionInput) {
         sendEmail,
         connectionCredentials: async (id, key) => {
           const connection = await ownedConnection(id, userId, key);
-          return decryptConnectionCredentials(connection.encryptedCredentials);
+          const credentials = decryptConnectionCredentials(
+            connection.encryptedCredentials,
+          );
+          if (oauthService(key) && credentials.accessToken) {
+            const token = await getConnectionAccessToken({
+              connectionId: connection.id,
+              connectorKey: key as OAuthProvider,
+              userId: connection.userId,
+            });
+            return {
+              ...credentials,
+              token:
+                key === "linear"
+                  ? `Bearer ${token}`
+                  : key === "discord"
+                    ? credentials.webhookUrl
+                    : token,
+            };
+          }
+          return credentials;
         },
         solanaWallet: () =>
           prisma.solanaWallet.findUnique({

@@ -1,4 +1,8 @@
-import { oauthService } from "@repo/connectors/credentials";
+import {
+  oauthService,
+  type OAuthProvider,
+  type OAuthFamily,
+} from "@repo/connectors/credentials";
 import type { AppConnection, Prisma } from "@prisma/client";
 import prisma from "./index";
 import {
@@ -6,12 +10,11 @@ import {
   encryptConnectionCredentials,
 } from "./connection-crypto";
 
-export type OAuthConnectorKey = "slack" | "google-sheets" | "gmail";
+export type OAuthConnectorKey = OAuthProvider;
 
-export type OAuthClients = {
-  slack?: { clientId: string; clientSecret: string };
-  google?: { clientId: string; clientSecret: string };
-};
+export type OAuthClients = Partial<
+  Record<OAuthFamily, { clientId: string; clientSecret: string }>
+>;
 
 export class ConnectionTokenError extends Error {
   constructor(
@@ -33,10 +36,10 @@ function refreshRequest(
   clients: OAuthClients,
 ): { url: string; headers: Record<string, string>; body: URLSearchParams } {
   if (connectorKey !== "slack") {
-    const client = clients.google;
+    const client = clients[oauthService(connectorKey)!.family];
     if (!client)
       throw new ConnectionTokenError(
-        "Google OAuth refresh is not configured",
+        `${connectorKey} OAuth refresh is not configured`,
         "OAUTH_NOT_CONFIGURED",
       );
     return {
@@ -88,24 +91,20 @@ export function isRevokedOAuthError(
 }
 
 function oauthClientsFromEnvironment(): OAuthClients {
-  return {
-    ...(process.env.SLACK_CLIENT_ID && process.env.SLACK_CLIENT_SECRET
-      ? {
-          slack: {
-            clientId: process.env.SLACK_CLIENT_ID,
-            clientSecret: process.env.SLACK_CLIENT_SECRET,
-          },
-        }
-      : {}),
-    ...(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET
-      ? {
-          google: {
-            clientId: process.env.GOOGLE_CLIENT_ID,
-            clientSecret: process.env.GOOGLE_CLIENT_SECRET,
-          },
-        }
-      : {}),
-  };
+  const clients: OAuthClients = {};
+  for (const family of [
+    "google",
+    "slack",
+    "github",
+    "linear",
+    "todoist",
+    "discord",
+  ] as const) {
+    const clientId = process.env[`${family.toUpperCase()}_CLIENT_ID`];
+    const clientSecret = process.env[`${family.toUpperCase()}_CLIENT_SECRET`];
+    if (clientId && clientSecret) clients[family] = { clientId, clientSecret };
+  }
+  return clients;
 }
 
 /**
@@ -163,19 +162,10 @@ export async function getConnectionAccessToken(input: {
         customClientId && customClientSecret
           ? {
               ...clients,
-              ...(input.connectorKey === "slack"
-                ? {
-                    slack: {
-                      clientId: customClientId,
-                      clientSecret: customClientSecret,
-                    },
-                  }
-                : {
-                    google: {
-                      clientId: customClientId,
-                      clientSecret: customClientSecret,
-                    },
-                  }),
+              [oauthService(input.connectorKey)!.family]: {
+                clientId: customClientId,
+                clientSecret: customClientSecret,
+              },
             }
           : clients;
       const current = String(credentials.accessToken ?? "");
@@ -223,6 +213,7 @@ export async function getConnectionAccessToken(input: {
       }
 
       const response = await fetchImpl(request.url, {
+        signal: AbortSignal.timeout(10000),
         method: "POST",
         headers: request.headers,
         body: request.body,
@@ -301,6 +292,108 @@ export async function revokeProviderAccess(
   fetchImpl: typeof fetch = fetch,
 ) {
   const credentials = decryptConnectionCredentials(encryptedCredentials);
+  // Telegram login grants identity and bot access, not ownership of the shared bot.
+  // Removing one saved account must never invalidate the application's bot token.
+  if (connectorKey === "telegram") return;
+  if (connectorKey === "discord") {
+    const token = String(credentials.accessToken ?? "");
+    if (!token) return;
+    const client =
+      credentials.oauthClientId && credentials.oauthClientSecret
+        ? {
+            clientId: String(credentials.oauthClientId),
+            clientSecret: String(credentials.oauthClientSecret),
+          }
+        : oauthClientsFromEnvironment().discord;
+    if (!client) throw new Error("Discord OAuth revocation is not configured");
+    const response = await fetchImpl(
+      "https://discord.com/api/oauth2/token/revoke",
+      {
+        method: "POST",
+        headers: {
+          authorization: `Basic ${Buffer.from(`${client.clientId}:${client.clientSecret}`).toString("base64")}`,
+          "content-type": "application/x-www-form-urlencoded",
+        },
+        body: new URLSearchParams({ token, token_type_hint: "access_token" }),
+        signal: AbortSignal.timeout(10000),
+      },
+    );
+    if (!response.ok) throw new Error("Discord rejected token revocation");
+    // OAuth revocation does not guarantee that the issued channel webhook is removed.
+    if (
+      typeof credentials.webhookUrl === "string" &&
+      /^https:\/\/discord\.com\/api\/webhooks\/\d+\/[\w-]+$/.test(
+        credentials.webhookUrl,
+      )
+    ) {
+      const deleted = await fetchImpl(credentials.webhookUrl, {
+        method: "DELETE",
+        signal: AbortSignal.timeout(10000),
+      });
+      if (!deleted.ok && deleted.status !== 404)
+        throw new Error("Discord rejected webhook removal");
+    }
+    return;
+  }
+  if (["github", "linear", "todoist"].includes(connectorKey)) {
+    const token = String(credentials.accessToken ?? "");
+    if (!token) return;
+    let response: Response;
+    if (connectorKey === "github") {
+      const client =
+        credentials.oauthClientId && credentials.oauthClientSecret
+          ? {
+              clientId: String(credentials.oauthClientId),
+              clientSecret: String(credentials.oauthClientSecret),
+            }
+          : oauthClientsFromEnvironment().github;
+      if (!client) throw new Error("GitHub OAuth revocation is not configured");
+      response = await fetchImpl(
+        `https://api.github.com/applications/${encodeURIComponent(client.clientId)}/token`,
+        {
+          method: "DELETE",
+          headers: {
+            authorization: `Basic ${Buffer.from(`${client.clientId}:${client.clientSecret}`).toString("base64")}`,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({ access_token: token }),
+          signal: AbortSignal.timeout(10000),
+        },
+      );
+    } else if (connectorKey === "linear") {
+      response = await fetchImpl("https://api.linear.app/oauth/revoke", {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${token}`,
+          "content-type": "application/x-www-form-urlencoded",
+        },
+        body: new URLSearchParams({ token }),
+        signal: AbortSignal.timeout(10000),
+      });
+    } else {
+      const client =
+        credentials.oauthClientId && credentials.oauthClientSecret
+          ? {
+              clientId: String(credentials.oauthClientId),
+              clientSecret: String(credentials.oauthClientSecret),
+            }
+          : oauthClientsFromEnvironment().todoist;
+      if (!client)
+        throw new Error("Todoist OAuth revocation is not configured");
+      response = await fetchImpl("https://api.todoist.com/api/v1/revoke", {
+        method: "POST",
+        headers: {
+          authorization: `Basic ${Buffer.from(`${client.clientId}:${client.clientSecret}`).toString("base64")}`,
+          "content-type": "application/x-www-form-urlencoded",
+        },
+        body: new URLSearchParams({ token, token_type_hint: "access_token" }),
+        signal: AbortSignal.timeout(10000),
+      });
+    }
+    if (!response.ok && ![400, 401, 404].includes(response.status))
+      throw new Error(`${connectorKey} rejected token revocation`);
+    return;
+  }
   const token = String(
     connectorKey === "slack"
       ? (credentials.accessToken ?? "")

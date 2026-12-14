@@ -28,6 +28,21 @@ const schema = z.object({
   SLACK_CLIENT_SECRET: z.string().optional(),
   GOOGLE_CLIENT_ID: z.string().optional(),
   GOOGLE_CLIENT_SECRET: z.string().optional(),
+  GITHUB_CLIENT_ID: z.string().optional(),
+  GITHUB_CLIENT_SECRET: z.string().optional(),
+  LINEAR_CLIENT_ID: z.string().optional(),
+  LINEAR_CLIENT_SECRET: z.string().optional(),
+  TODOIST_CLIENT_ID: z.string().optional(),
+  TODOIST_CLIENT_SECRET: z.string().optional(),
+  DISCORD_CLIENT_ID: z.string().optional(),
+  DISCORD_CLIENT_SECRET: z.string().optional(),
+  TELEGRAM_CLIENT_ID: z.string().optional(),
+  TELEGRAM_CLIENT_SECRET: z.string().optional(),
+  TELEGRAM_BOT_TOKEN: z
+    .string()
+    .regex(/^\d+:[\w-]+$/)
+    .optional()
+    .or(z.literal("")),
   LOG_LEVEL: z
     .enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"])
     .default("info"),
@@ -81,6 +96,15 @@ if (
 for (const [provider, clientId, clientSecret] of [
   ["Slack", parsed.data.SLACK_CLIENT_ID, parsed.data.SLACK_CLIENT_SECRET],
   ["Google", parsed.data.GOOGLE_CLIENT_ID, parsed.data.GOOGLE_CLIENT_SECRET],
+  ["GitHub", parsed.data.GITHUB_CLIENT_ID, parsed.data.GITHUB_CLIENT_SECRET],
+  ["Linear", parsed.data.LINEAR_CLIENT_ID, parsed.data.LINEAR_CLIENT_SECRET],
+  ["Todoist", parsed.data.TODOIST_CLIENT_ID, parsed.data.TODOIST_CLIENT_SECRET],
+  ["Discord", parsed.data.DISCORD_CLIENT_ID, parsed.data.DISCORD_CLIENT_SECRET],
+  [
+    "Telegram",
+    parsed.data.TELEGRAM_CLIENT_ID,
+    parsed.data.TELEGRAM_CLIENT_SECRET,
+  ],
 ] as const)
   if (Boolean(clientId) !== Boolean(clientSecret))
     throw new Error(

@@ -1,6 +1,8 @@
 import { field } from "../../shared/fields";
 import { action, message } from "../../shared/token-definition";
 const chat = field("chatId", "Chat ID or channel username", {
+  required: false,
+  help: "Leave blank to use your connected Telegram account. For a group or channel, add the bot and enter its chat ID or @username.",
   placeholder: "-1001234567890 or @channel",
 });
 export const TELEGRAM_ACTIONS = [

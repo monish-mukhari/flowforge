@@ -6,9 +6,16 @@ import {
 } from "@repo/db/connection-crypto";
 import type { OAuthClient } from "./oauth-client";
 import type { exchangeGoogle, exchangeSlack } from "./oauth-exchange";
+import type { exchangeApp } from "./oauth-app-exchange";
+import type { exchangeTelegram } from "./oauth-telegram";
 
 type Exchange = Awaited<
-  ReturnType<typeof exchangeGoogle | typeof exchangeSlack>
+  ReturnType<
+    | typeof exchangeGoogle
+    | typeof exchangeSlack
+    | typeof exchangeApp
+    | typeof exchangeTelegram
+  >
 >;
 
 export function saveAccount(

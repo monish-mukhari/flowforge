@@ -1,4 +1,5 @@
 import { ACTION_CATALOG } from "@repo/connectors/catalog";
+import { oauthProviders } from "@repo/connectors/credentials";
 import { z } from "zod";
 
 export const idSchema = z.object({ connectionId: z.string().uuid() });
@@ -43,7 +44,7 @@ export const createSchema = z.discriminatedUnion("connectorKey", [
   }),
 ]);
 export const providerSchema = z.object({
-  provider: z.enum(["slack", "google-sheets", "gmail"]),
+  provider: z.enum(oauthProviders),
 });
 export const callbackSchema = z.object({
   state: z.string().min(32),
@@ -54,6 +55,11 @@ export const oauthStartSchema = z
   .object({
     clientId: z.string().trim().min(1).max(1000).optional(),
     clientSecret: z.string().trim().min(1).max(4000).optional(),
+    botToken: z
+      .string()
+      .trim()
+      .regex(/^\d+:[\w-]+$/)
+      .optional(),
     popup: z.boolean().default(false),
     requiredScopes: z
       .array(z.string())

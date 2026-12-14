@@ -93,6 +93,67 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("inline account authorization", () => {
+  it.each([
+    ["github", "https://github.com", "repo"],
+    ["linear", "https://linear.app", "read,issues:create"],
+    ["todoist", "https://app.todoist.com", "data:read_write"],
+    ["discord", "https://discord.com", "identify webhook.incoming"],
+  ])(
+    "starts %s with its own provider, scopes, callback and PKCE",
+    async (provider, origin, scope) => {
+      db.oAuthState.create.mockResolvedValue({ id: flowId });
+      const result = await request(app)
+        .post(`/connections/oauth/${provider}/start`)
+        .send({
+          popup: true,
+          clientId: "custom-id",
+          clientSecret: "custom-secret",
+        });
+      expect(result.status).toBe(200);
+      const url = new URL(result.body.authorizationUrl);
+      expect(url.origin).toBe(origin);
+      expect(url.searchParams.get("scope")).toBe(scope);
+      expect(url.searchParams.get("redirect_uri")).toBe(
+        `http://localhost:3000/api/v1/connections/oauth/${provider}/callback`,
+      );
+      expect(url.searchParams.get("code_challenge_method")).toBe("S256");
+      expect(url.searchParams.has("access_type")).toBe(false);
+      expect(url.searchParams.has("include_granted_scopes")).toBe(false);
+      expect(
+        db.oAuthState.create.mock.calls[0]![0].data.encryptedClientCredentials,
+      ).toBe(
+        JSON.stringify({
+          clientId: "custom-id",
+          clientSecret: "custom-secret",
+        }),
+      );
+    },
+  );
+  it("starts Telegram with bot access, PKCE and a flow-bound nonce", async () => {
+    db.oAuthState.create.mockResolvedValue({ id: flowId });
+    const result = await request(app)
+      .post("/connections/oauth/telegram/start")
+      .send({
+        popup: true,
+        clientId: "123",
+        clientSecret: "secret",
+        botToken: "123:fixture-token",
+      });
+    expect(result.status).toBe(200);
+    const url = new URL(result.body.authorizationUrl);
+    expect(url.origin).toBe("https://oauth.telegram.org");
+    expect(url.searchParams.get("scope")).toBe(
+      "openid profile telegram:bot_access",
+    );
+    expect(url.searchParams.get("nonce")).toHaveLength(64);
+    expect(url.searchParams.get("code_challenge_method")).toBe("S256");
+    expect(
+      JSON.parse(
+        db.oAuthState.create.mock.calls[0]![0].data.encryptedClientCredentials,
+      ).botToken,
+    ).toBe("123:fixture-token");
+    expect(result.body).not.toHaveProperty("botToken");
+  });
   it("starts Gmail with a separate read-only grant, PKCE, and its own callback", async () => {
     db.oAuthState.create.mockResolvedValue({ id: flowId });
     const result = await request(app)

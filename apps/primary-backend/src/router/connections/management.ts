@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { oauthService, type OAuthProvider } from "@repo/connectors/credentials";
 import { z } from "zod";
 import prisma from "@repo/db/client";
 import { encryptConnectionCredentials } from "@repo/db/connection-crypto";
@@ -145,10 +146,10 @@ export function registerConnectionManagement(router: Router) {
           "CONNECTION_NOT_FOUND",
           "Connection not found",
         );
-      if (["slack", "google-sheets", "gmail"].includes(connection.connectorKey))
+      if (oauthService(connection.connectorKey))
         try {
           await revokeProviderAccess(
-            connection.connectorKey as "slack" | "google-sheets" | "gmail",
+            connection.connectorKey as OAuthProvider,
             connection.encryptedCredentials,
           );
         } catch (error) {

@@ -43,7 +43,68 @@ describe("OAuth connection lifecycle", () => {
       }),
     );
   });
+  it("revokes Discord authorization and removes its channel webhook", async () => {
+    const fetcher = vi
+      .fn()
+      .mockImplementation(async () => new Response(null, { status: 204 }));
+    await revokeProviderAccess(
+      "discord",
+      encryptConnectionCredentials({
+        accessToken: "discord-token",
+        oauthClientId: "id",
+        oauthClientSecret: "secret",
+        webhookUrl: "https://discord.com/api/webhooks/123/fixture-token",
+      }),
+      fetcher,
+    );
+    expect(fetcher.mock.calls[0]![0]).toBe(
+      "https://discord.com/api/oauth2/token/revoke",
+    );
+    expect(fetcher.mock.calls[1]![0]).toBe(
+      "https://discord.com/api/webhooks/123/fixture-token",
+    );
+    expect(fetcher.mock.calls[1]![1].method).toBe("DELETE");
+  });
+  it("does not revoke the shared Telegram bot when an account is removed", async () => {
+    const fetcher = vi.fn();
+    await revokeProviderAccess(
+      "telegram",
+      encryptConnectionCredentials({
+        token: "123:fixture-token",
+        telegramUserId: "42",
+      }),
+      fetcher,
+    );
+    expect(fetcher).not.toHaveBeenCalled();
+  });
 
+  it.each([
+    ["github", "https://api.github.com/applications/client/token", "DELETE"],
+    ["linear", "https://api.linear.app/oauth/revoke", "POST"],
+    ["todoist", "https://api.todoist.com/api/v1/revoke", "POST"],
+  ] as const)(
+    "revokes %s at its own endpoint",
+    async (provider, endpoint, method) => {
+      const fetchImpl = vi
+        .fn()
+        .mockResolvedValue(new Response(null, { status: 204 }));
+      await revokeProviderAccess(
+        provider,
+        encryptConnectionCredentials({
+          accessToken: "app-access",
+          oauthClientId: "client",
+          oauthClientSecret: "secret",
+        }),
+        fetchImpl,
+      );
+      expect(fetchImpl.mock.calls[0]![0]).toBe(endpoint);
+      expect(fetchImpl.mock.calls[0]![1].method).toBe(method);
+      if (provider !== "linear")
+        expect(fetchImpl.mock.calls[0]![1].headers.authorization).toBe(
+          `Basic ${Buffer.from("client:secret").toString("base64")}`,
+        );
+    },
+  );
   it.each(["google-sheets", "gmail"] as const)(
     "revokes %s with the refresh token",
     async (provider) => {

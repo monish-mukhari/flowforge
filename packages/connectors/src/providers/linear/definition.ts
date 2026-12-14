@@ -3,6 +3,7 @@ import { LINEAR_ACTIONS } from "./actions";
 
 export const linearDefinition = tokenDefinition({
   key: "linear",
+  oauthProvider: "linear",
   name: "Linear",
   description: "Find teams, look up issues and create issues.",
   actions: LINEAR_ACTIONS,

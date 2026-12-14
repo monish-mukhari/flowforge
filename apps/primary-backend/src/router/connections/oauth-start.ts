@@ -10,6 +10,7 @@ import {
 import { asyncRoute, HttpError } from "../../errors";
 import { authMiddleware } from "../../middleware";
 import { connectorContract } from "../../connectors/registry";
+import { config } from "../../config";
 import { providerSchema, oauthStartSchema } from "./schemas";
 import { hashState, callbackUrl, configuredClient } from "./oauth-client";
 
@@ -52,6 +53,9 @@ export function registerOAuthStart(router: Router) {
           ? {
               clientId: savedCredentials.oauthClientId,
               clientSecret: savedCredentials.oauthClientSecret,
+              ...(provider === "telegram"
+                ? { botToken: String(savedCredentials.token ?? "") }
+                : {}),
             }
           : undefined;
       const customClient =
@@ -59,6 +63,12 @@ export function registerOAuthStart(router: Router) {
           ? {
               clientId: suppliedClient.clientId,
               clientSecret: suppliedClient.clientSecret,
+              ...(provider === "telegram"
+                ? {
+                    botToken:
+                      suppliedClient.botToken ?? config.TELEGRAM_BOT_TOKEN,
+                  }
+                : {}),
             }
           : savedClient;
       const oauthClient = customClient ?? configuredClient(provider);
@@ -66,9 +76,15 @@ export function registerOAuthStart(router: Router) {
         throw new HttpError(
           503,
           "OAUTH_NOT_CONFIGURED",
-          `${provider === "slack" ? "Slack" : "Google"} sign-in is not available yet. Ask your FlowForge administrator to enable it.`,
+          `${definition.name} sign-in is not available yet. Ask your FlowForge administrator to enable it.`,
         );
       const state = randomBytes(32).toString("base64url");
+      if (provider === "telegram" && !oauthClient.botToken)
+        throw new HttpError(
+          503,
+          "OAUTH_NOT_CONFIGURED",
+          "Configure the Telegram bot token in Setup before signing in.",
+        );
       const verifier = randomBytes(48).toString("base64url");
       await prisma.oAuthState.deleteMany({
         where: { expiresAt: { lte: new Date() } },
@@ -102,7 +118,7 @@ export function registerOAuthStart(router: Router) {
           redirect_uri: callbackUrl(provider),
           state,
         }).toString();
-      } else {
+      } else if (service.family === "google") {
         authorizationUrl.search = new URLSearchParams({
           client_id: oauthClient.clientId,
           redirect_uri: callbackUrl(provider),
@@ -118,6 +134,23 @@ export function registerOAuthStart(router: Router) {
             .digest("base64url"),
         }).toString();
       }
+      if (service.family !== "google" && provider !== "slack") {
+        authorizationUrl.search = new URLSearchParams({
+          client_id: oauthClient.clientId,
+          redirect_uri: callbackUrl(provider),
+          response_type: "code",
+          scope: scopes.join(
+            provider === "linear" || provider === "todoist" ? "," : " ",
+          ),
+          state,
+          code_challenge_method: "S256",
+          code_challenge: createHash("sha256")
+            .update(verifier)
+            .digest("base64url"),
+        }).toString();
+      }
+      if (provider === "telegram")
+        authorizationUrl.searchParams.set("nonce", hashState(verifier));
       res.json({
         authorizationUrl: authorizationUrl.toString(),
         flowId: flow.id,

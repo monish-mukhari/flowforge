@@ -3,6 +3,7 @@ import { GITHUB_ACTIONS } from "./actions";
 
 export const githubDefinition = tokenDefinition({
   key: "github",
+  oauthProvider: "github",
   name: "GitHub",
   description: "Create, look up and comment on repository issues.",
   actions: GITHUB_ACTIONS,

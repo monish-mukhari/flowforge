@@ -8,6 +8,8 @@ import { logger } from "../../logger";
 import { providerSchema, callbackSchema } from "./schemas";
 import { type OAuthClient, hashState, configuredClient } from "./oauth-client";
 import { exchangeSlack, exchangeGoogle } from "./oauth-exchange";
+import { exchangeApp } from "./oauth-app-exchange";
+import { exchangeTelegram } from "./oauth-telegram";
 
 export function registerOAuthCallback(router: Router) {
   router.get(
@@ -70,12 +72,25 @@ export function registerOAuthCallback(router: Router) {
         const exchanged =
           provider === "slack"
             ? await exchangeSlack(query.code, oauthClient)
-            : await exchangeGoogle(
-                query.code,
-                state.codeVerifier ?? "",
-                oauthClient,
-                provider,
-              );
+            : provider === "gmail" || provider === "google-sheets"
+              ? await exchangeGoogle(
+                  query.code,
+                  state.codeVerifier ?? "",
+                  oauthClient,
+                  provider,
+                )
+              : provider === "telegram"
+                ? await exchangeTelegram(
+                    query.code,
+                    state.codeVerifier ?? "",
+                    oauthClient,
+                  )
+                : await exchangeApp(
+                    provider,
+                    query.code,
+                    state.codeVerifier ?? "",
+                    oauthClient,
+                  );
         const connection = await saveAccount(
           state,
           provider,

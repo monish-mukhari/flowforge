@@ -3,6 +3,8 @@
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { TokenConnection } from "../../components/TokenConnection";
+import type { OAuthProvider } from "@repo/connectors/credentials";
+import { connectorDefinition } from "@repo/connectors/catalog";
 import type { TokenApp } from "@repo/connectors/token-connections";
 import { Select } from "../../components/Select";
 import { PageHeader } from "../../components/PageHeader";
@@ -16,9 +18,7 @@ function ConnectionsPageContent() {
   const [connections, setConnections] = useState<AppConnection[]>([]);
   const [catalog, setCatalog] = useState<AppOption[]>([]);
   const [mode, setMode] = useState<"email" | "http" | TokenApp | null>(null);
-  const [oauthMode, setOauthMode] = useState<
-    "slack" | "google-sheets" | "gmail" | null
-  >(null);
+  const [oauthMode, setOauthMode] = useState<OAuthProvider | null>(null);
   const [form, setForm] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
@@ -43,8 +43,8 @@ function ConnectionsPageContent() {
   }, []);
 
   async function connectOAuth(
-    provider: "slack" | "google-sheets" | "gmail",
-    credentials?: { clientId: string; clientSecret: string },
+    provider: OAuthProvider,
+    credentials?: { clientId: string; clientSecret: string; botToken?: string },
   ) {
     setBusy(provider);
     setError("");
@@ -167,6 +167,7 @@ function ConnectionsPageContent() {
             .filter(
               (item) =>
                 item.authType === "TOKEN" ||
+                Boolean(item.oauthProvider) ||
                 ["email", "http", "slack", "google-sheets", "gmail"].includes(
                   item.id,
                 ),
@@ -192,12 +193,8 @@ function ConnectionsPageContent() {
                   onClick={() =>
                     connector.oauthProvider
                       ? connector.oauthConfigured
-                        ? void connectOAuth(
-                            connector.id as "slack" | "google-sheets" | "gmail",
-                          )
-                        : setOauthMode(
-                            connector.id as "slack" | "google-sheets" | "gmail",
-                          )
+                        ? void connectOAuth(connector.id as OAuthProvider)
+                        : setOauthMode(connector.id as OAuthProvider)
                       : chooseManual(connector.id)
                   }
                   className="button button-primary mt-4 w-full disabled:opacity-50"
@@ -213,11 +210,7 @@ function ConnectionsPageContent() {
                 {connector.oauthProvider && connector.oauthConfigured && (
                   <button
                     type="button"
-                    onClick={() =>
-                      setOauthMode(
-                        connector.id as "slack" | "google-sheets" | "gmail",
-                      )
-                    }
+                    onClick={() => setOauthMode(connector.id as OAuthProvider)}
                     className="mt-2 w-full text-xs font-medium text-accent-ink hover:underline"
                   >
                     Use my own OAuth app
@@ -251,6 +244,7 @@ function ConnectionsPageContent() {
 
         {oauthMode && (
           <OAuthConnection
+            key={oauthMode}
             provider={oauthMode}
             busy={busy === oauthMode}
             close={() => setOauthMode(null)}
@@ -388,19 +382,19 @@ function OAuthConnection({
   close,
   connect,
 }: {
-  provider: "slack" | "google-sheets" | "gmail";
+  provider: OAuthProvider;
   busy: boolean;
   close: () => void;
-  connect: (credentials: { clientId: string; clientSecret: string }) => void;
+  connect: (credentials: {
+    clientId: string;
+    clientSecret: string;
+    botToken?: string;
+  }) => void;
 }) {
   const [clientId, setClientId] = useState("");
   const [clientSecret, setClientSecret] = useState("");
-  const name =
-    provider === "slack"
-      ? "Slack"
-      : provider === "gmail"
-        ? "Gmail"
-        : "Google Sheets";
+  const [botToken, setBotToken] = useState("");
+  const name = connectorDefinition(provider)!.name;
   const callbackPath = `/api/v1/connections/oauth/${provider}/callback`;
   const [callbackUrl, setCallbackUrl] = useState(callbackPath);
 
@@ -423,9 +417,11 @@ function OAuthConnection({
       </div>
       <p className="mt-3 max-w-3xl text-sm leading-6 text-secondary">
         Create an OAuth app in your{" "}
-        {provider === "slack" ? "Slack" : "Google Cloud"} account, add the
-        callback URL below, then paste its credentials. They are encrypted and
-        used only for your connection.
+        {provider === "gmail" || provider === "google-sheets"
+          ? "Google Cloud"
+          : name}{" "}
+        account, add the callback URL below, then paste its credentials. They
+        are encrypted and used only for your connection.
       </p>
       <div className="mt-4 rounded-lg bg-background p-3">
         <span className="block text-xs font-medium uppercase tracking-wider text-subtle">
@@ -441,6 +437,21 @@ function OAuthConnection({
           value={clientSecret}
           onChange={setClientSecret}
         />
+        {provider === "telegram" && (
+          <div className="md:col-span-2">
+            <Input
+              label="App bot token (one-time setup)"
+              type="password"
+              value={botToken}
+              onChange={setBotToken}
+            />
+            <p className="mt-2 text-xs text-secondary">
+              Use the token for the same BotFather bot. Leave blank if it is
+              already configured on the server. After setup, Connect opens
+              Telegram sign-in.
+            </p>
+          </div>
+        )}
       </div>
       <button
         type="button"
@@ -449,6 +460,9 @@ function OAuthConnection({
           connect({
             clientId: clientId.trim(),
             clientSecret: clientSecret.trim(),
+            ...(provider === "telegram" && botToken.trim()
+              ? { botToken: botToken.trim() }
+              : {}),
           })
         }
         className="button button-primary mt-5 text-sm disabled:opacity-50"

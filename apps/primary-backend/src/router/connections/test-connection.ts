@@ -1,4 +1,4 @@
-import { oauthService } from "@repo/connectors/credentials";
+import { oauthService, type OAuthProvider } from "@repo/connectors/credentials";
 import nodemailer from "nodemailer";
 import { decryptConnectionCredentials } from "@repo/db/connection-crypto";
 import {
@@ -20,9 +20,20 @@ export async function testConnection(connection: {
     connection.encryptedCredentials,
   );
   if (isTokenApp(connection.connectorKey)) {
+    const token = credentials.accessToken
+      ? await getConnectionAccessToken({
+          connectionId: connection.id,
+          connectorKey: connection.connectorKey as OAuthProvider,
+          userId: connection.userId,
+        })
+      : String(credentials.token ?? "");
     await testTokenConnection(
       connection.connectorKey,
-      String(credentials.token ?? ""),
+      credentials.accessToken && connection.connectorKey === "linear"
+        ? `Bearer ${token}`
+        : connection.connectorKey === "discord" && credentials.webhookUrl
+          ? String(credentials.webhookUrl)
+          : token,
     );
     return;
   }

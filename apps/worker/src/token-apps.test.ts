@@ -11,6 +11,10 @@ const { findFirst, decrypt } = vi.hoisted(() => ({
   findFirst: vi.fn(),
   decrypt: vi.fn(),
 }));
+const refresh = vi.hoisted(() => vi.fn());
+vi.mock("@repo/db/connection-oauth", () => ({
+  getConnectionAccessToken: refresh,
+}));
 vi.mock("@repo/db/client", () => ({
   default: { appConnection: { findFirst } },
 }));
@@ -26,6 +30,67 @@ const tokens = {
   discord: "https://discord.com/api/webhooks/123/fixture-key",
 };
 const request = vi.fn();
+it("uses the Discord webhook returned by OAuth when sending a message", async () => {
+  vi.stubGlobal("fetch", request);
+  findFirst.mockResolvedValue({
+    id: connectionId,
+    userId: 1,
+    encryptedCredentials: "sealed",
+  });
+  decrypt.mockReturnValue({
+    accessToken: "old",
+    webhookUrl: "https://discord.com/api/webhooks/123/fixture-key",
+  });
+  refresh.mockResolvedValue("fresh-access");
+  request.mockResolvedValue(
+    new Response(
+      JSON.stringify({
+        id: "message",
+        channel_id: "channel",
+        content: "hello",
+      }),
+    ),
+  );
+  await executeConnectorAction({
+    actionType: "discord",
+    connectorVersion: 1,
+    userId: 1,
+    idempotencyKey: "test",
+    actionMetadata: { connectionId, event: "send_message", text: "hello" },
+    runMetadata: {},
+  });
+  expect(request.mock.calls[0]![0]).toBe(
+    "https://discord.com/api/webhooks/123/fixture-key?wait=true",
+  );
+  expect(refresh).toHaveBeenCalledWith({
+    connectionId,
+    connectorKey: "discord",
+    userId: 1,
+  });
+});
+it("defaults Telegram messages to the account linked during sign-in", async () => {
+  vi.stubGlobal("fetch", request);
+  findFirst.mockResolvedValue({ encryptedCredentials: "sealed" });
+  decrypt.mockReturnValue({ token: "123:fixture-key", telegramUserId: "42" });
+  request.mockResolvedValue(
+    new Response(
+      JSON.stringify({
+        ok: true,
+        result: { message_id: 1, chat: { id: 42 }, text: "hello" },
+      }),
+    ),
+  );
+  await executeConnectorAction({
+    actionType: "telegram",
+    connectorVersion: 1,
+    userId: 1,
+    idempotencyKey: "test",
+    actionMetadata: { connectionId, event: "send_message", text: "hello" },
+    runMetadata: {},
+  });
+  expect(JSON.parse(request.mock.calls[0]![1].body).chat_id).toBe("42");
+  expect(refresh).not.toHaveBeenCalled();
+});
 function run(app: TokenApp, event: string, fields: Record<string, string>) {
   vi.stubGlobal("fetch", request);
   findFirst.mockResolvedValue({ encryptedCredentials: "sealed" });
@@ -43,6 +108,45 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.resetAllMocks();
 });
+it.each([
+  [
+    "github",
+    "get_issue",
+    { repository: "team/app", number: "4" },
+    { id: 1, number: 4 },
+  ],
+  ["linear", "teams", {}, { data: { teams: { nodes: [] } } }],
+  ["todoist", "get_task", { taskId: "4" }, { id: "4", content: "Task" }],
+] as const)(
+  "executes %s with the refreshed OAuth token",
+  async (app, event, fields, response) => {
+    vi.stubGlobal("fetch", request);
+    findFirst.mockResolvedValue({
+      id: connectionId,
+      userId: 2,
+      encryptedCredentials: "sealed",
+    });
+    decrypt.mockReturnValue({ accessToken: "expired-token" });
+    refresh.mockResolvedValue("fresh-token");
+    request.mockResolvedValue(new Response(JSON.stringify(response)));
+    await executeConnectorAction({
+      actionType: app,
+      connectorVersion: 1,
+      userId: 1,
+      idempotencyKey: "test",
+      actionMetadata: { connectionId, event, ...fields },
+      runMetadata: {},
+    });
+    expect(refresh).toHaveBeenCalledWith({
+      connectionId,
+      connectorKey: app,
+      userId: 2,
+    });
+    expect(request.mock.calls[0]![1].headers.Authorization).toBe(
+      "Bearer fresh-token",
+    );
+  },
+);
 const cases: [
   TokenApp,
   string,

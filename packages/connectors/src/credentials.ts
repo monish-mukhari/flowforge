@@ -5,8 +5,27 @@ import {
   sheetsScopes,
 } from "./providers/google/oauth";
 
+export const oauthProviders = [
+  "slack",
+  "google-sheets",
+  "gmail",
+  "github",
+  "linear",
+  "todoist",
+  "discord",
+  "telegram",
+] as const;
+export type OAuthProvider = (typeof oauthProviders)[number];
+export type OAuthFamily =
+  | "google"
+  | "slack"
+  | "github"
+  | "linear"
+  | "todoist"
+  | "discord"
+  | "telegram";
 export type OAuthService = {
-  family: "google" | "slack";
+  family: OAuthFamily;
   authorizationUrl: string;
   tokenUrl: string;
   testUrl: string;
@@ -14,6 +33,41 @@ export type OAuthService = {
 };
 
 const services: Readonly<Record<string, OAuthService>> = {
+  discord: {
+    family: "discord",
+    authorizationUrl: "https://discord.com/oauth2/authorize",
+    tokenUrl: "https://discord.com/api/oauth2/token",
+    testUrl: "https://discord.com/api/v10/users/@me",
+    scopes: () => ["identify", "webhook.incoming"],
+  },
+  telegram: {
+    family: "telegram",
+    authorizationUrl: "https://oauth.telegram.org/auth",
+    tokenUrl: "https://oauth.telegram.org/token",
+    testUrl: "https://api.telegram.org",
+    scopes: () => ["openid", "profile", "telegram:bot_access"],
+  },
+  github: {
+    family: "github",
+    authorizationUrl: "https://github.com/login/oauth/authorize",
+    tokenUrl: "https://github.com/login/oauth/access_token",
+    testUrl: "https://api.github.com/user",
+    scopes: () => ["repo"],
+  },
+  linear: {
+    family: "linear",
+    authorizationUrl: "https://linear.app/oauth/authorize",
+    tokenUrl: "https://api.linear.app/oauth/token",
+    testUrl: "https://api.linear.app/graphql",
+    scopes: () => ["read", "issues:create"],
+  },
+  todoist: {
+    family: "todoist",
+    authorizationUrl: "https://app.todoist.com/oauth/authorize",
+    tokenUrl: "https://api.todoist.com/oauth/access_token",
+    testUrl: "https://api.todoist.com/api/v1/projects?limit=1",
+    scopes: () => ["data:read_write"],
+  },
   gmail: {
     family: "google",
     ...googleOAuth,
