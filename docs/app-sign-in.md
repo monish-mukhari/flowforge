@@ -113,8 +113,12 @@ their own tokens.
 
 Telegram signatures, issuer, audience, expiry and flow nonce are verified before
 an account is saved. Messages use the configured bot, not the user's personal
-Telegram identity. Leave Chat ID blank to message the linked Telegram account;
-for groups/channels, add the bot and supply the target chat ID or @username.
+Telegram identity. Leave Chat ID blank to message the linked Telegram account.
+A successful login is saved even if optional direct-message consent is absent.
+Open the bot in Telegram and press Start, or grant messaging access, before sending
+messages. The saved OAuth scopes reflect the provider response rather than assuming
+messaging access was granted. For groups/channels, add the bot and supply the
+target chat ID or @username.
 Removing a saved Telegram account removes its local credentials without revoking
 the shared bot. Telegram does not advertise a login revocation endpoint. Reconnect
 after rotating the bot token, because saved connections contain an encrypted copy.

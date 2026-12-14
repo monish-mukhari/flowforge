@@ -88,15 +88,9 @@ export async function exchangeTelegram(
       "OAUTH_IDENTITY_INVALID",
       "Telegram did not return a valid account identity",
     );
-  if (
-    typeof body.scope === "string" &&
-    !body.scope.split(/[ ,]+/).includes("telegram:bot_access")
-  )
-    throw new HttpError(
-      400,
-      "TELEGRAM_PERMISSION_REQUIRED",
-      "Allow the Telegram bot to send messages when connecting.",
-    );
+  // Messaging consent is separate from the verified login identity. Users can
+  // also grant bot access by opening the bot and pressing Start in Telegram.
+  // Do not reject an authenticated account because this optional scope is absent.
   const botResponse = await fetch(
     `https://api.telegram.org/bot${client.botToken}/getMe`,
     { signal: AbortSignal.timeout(10000) },
@@ -123,7 +117,10 @@ export async function exchangeTelegram(
     externalAccountName: String(
       claims.preferred_username ?? claims.name ?? claims.id,
     ),
-    scopes: ["openid", "profile", "telegram:bot_access"],
+    scopes:
+      typeof body.scope === "string"
+        ? body.scope.split(/[ ,]+/).filter(Boolean)
+        : ["openid", "profile"],
     expiresAt: null,
   };
 }

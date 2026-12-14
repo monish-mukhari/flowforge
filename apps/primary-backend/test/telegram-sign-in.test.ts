@@ -37,16 +37,31 @@ function sign(overrides: Record<string, unknown> = {}) {
     { algorithm: "RS256", keyid: "telegram-key" },
   );
 }
-function mockFlow(idToken: string, botId = 123) {
+function mockFlow(idToken: string, botId = 123, scope?: string) {
   const fetcher = vi
     .fn()
-    .mockResolvedValueOnce(json({ id_token: idToken }))
+    .mockResolvedValueOnce(
+      json({ id_token: idToken, ...(scope === undefined ? {} : { scope }) }),
+    )
     .mockResolvedValueOnce(json({ keys: [publicJwk] }))
     .mockResolvedValueOnce(json({ ok: true, result: { id: botId } }));
   vi.stubGlobal("fetch", fetcher);
   return fetcher;
 }
 afterEach(() => vi.unstubAllGlobals());
+it("saves a verified login when optional bot messaging consent is absent", async () => {
+  mockFlow(sign(), 123, "openid profile");
+  const result = await exchangeTelegram("code", "verifier", client);
+  expect(result.externalAccountId).toBe("subject-42");
+  expect(result.credentials.telegramUserId).toBe("42");
+  expect(result.scopes).toEqual(["openid", "profile"]);
+});
+it("preserves explicit bot messaging consent without inventing grants", async () => {
+  mockFlow(sign(), 123, "openid profile telegram:bot_access");
+  expect((await exchangeTelegram("code", "verifier", client)).scopes).toContain(
+    "telegram:bot_access",
+  );
+});
 
 it("verifies Telegram identity and saves the messaging bot with the linked chat", async () => {
   const fetcher = mockFlow(sign());

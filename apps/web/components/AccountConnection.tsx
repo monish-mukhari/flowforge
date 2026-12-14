@@ -449,6 +449,12 @@ export function AccountConnection({
         </p>
       )}
       <p className="pt-2 text-xs leading-5 text-secondary">
+        {provider === "telegram" && (
+          <>
+            To receive messages, open the connected bot in Telegram and press
+            Start or allow it to send messages.{" "}
+          </>
+        )}
         Connect {name} so FlowForge can perform this action for you. Credentials
         are encrypted at rest. You can{" "}
         <Link
