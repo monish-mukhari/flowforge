@@ -19,6 +19,7 @@ matching pair in the host environment:
 | Gmail         | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`     | `/api/v1/connections/oauth/gmail/callback`         |
 | Google Sheets | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`     | `/api/v1/connections/oauth/google-sheets/callback` |
 | Google Drive  | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`     | `/api/v1/connections/oauth/google-drive/callback`  |
+| Notion        | `NOTION_CLIENT_ID`, `NOTION_CLIENT_SECRET`     | `/api/v1/connections/oauth/notion/callback`        |
 
 Prefix the callback path with `APP_PUBLIC_URL` and register that exact URL in the
 provider console. For example, if `APP_PUBLIC_URL` is
@@ -93,6 +94,14 @@ Keep `.project-local/.env.before-oauth` private; remove the backup after the
 configuration is verified.
 
 ## Provider setup
+
+For Notion, create a public/OAuth integration in its developer portal and register
+the callback above. Set its Read content, Insert content and Update content
+capabilities, then configure the ID/secret pair on the API and worker. Users choose
+**Connect Notion**, authorize in Notion and select the pages to share. The workspace
+is saved in the same account picker as other OAuth apps. No manually pasted token
+is required. Existing internal-token connections remain compatible. See
+[document and data actions](document-and-data-actions.md#notion) for lifecycle details.
 
 For Discord, register an application in the Discord Developer Portal and add the
 callback to its OAuth2 redirects. Connect opens Discord's login and channel

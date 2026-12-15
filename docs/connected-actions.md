@@ -22,6 +22,6 @@ Keep tokens and webhook URLs in the encrypted connection form. A workflow stores
 
 These five integrations provide actions. Use an existing trigger such as Gmail, a schedule, or a webhook to start the workflow.
 
-For Notion integration-token actions and Google Drive OAuth actions, see
+For Notion and Google Drive OAuth actions, see
 [document and data actions](document-and-data-actions.md). The same guide covers
 the JSON, CSV and Data Store built-in actions.

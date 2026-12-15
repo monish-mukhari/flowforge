@@ -47,6 +47,8 @@ vi.mock("../src/config", () => ({
     GOOGLE_CLIENT_SECRET: "google-secret",
     SLACK_CLIENT_ID: "client",
     SLACK_CLIENT_SECRET: "secret",
+    NOTION_CLIENT_ID: "notion-client",
+    NOTION_CLIENT_SECRET: "notion-secret",
   },
 }));
 import { connectionRouter } from "../src/router/connection";
@@ -93,6 +95,153 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("inline account authorization", () => {
+  it("publishes Notion as a configured OAuth app", async () => {
+    const response = await request(app).get("/connections/catalog");
+    expect(
+      response.body.connectors.find((item: any) => item.id === "notion"),
+    ).toMatchObject({
+      authType: "OAUTH2",
+      oauthProvider: "notion",
+      oauthConfigured: true,
+    });
+  });
+  it("starts Notion's page-consent flow with user ownership and one-time state", async () => {
+    db.oAuthState.create.mockResolvedValue({ id: flowId });
+    const response = await request(app)
+      .post("/connections/oauth/notion/start")
+      .send({ popup: true });
+    expect(response.status).toBe(200);
+    const url = new URL(response.body.authorizationUrl);
+    expect(url.origin + url.pathname).toBe(
+      "https://api.notion.com/v1/oauth/authorize",
+    );
+    expect(url.searchParams.get("owner")).toBe("user");
+    expect(url.searchParams.get("client_id")).toBe("notion-client");
+    expect(url.searchParams.get("redirect_uri")).toBe(
+      "http://localhost:3000/api/v1/connections/oauth/notion/callback",
+    );
+    expect(url.searchParams.get("state")).toHaveLength(43);
+    expect(url.searchParams.has("scope")).toBe(false);
+    expect(url.searchParams.has("code_challenge")).toBe(false);
+    expect(db.oAuthState.create.mock.calls[0]![0].data).toMatchObject({
+      connectorKey: "notion",
+      userId: 7,
+      codeVerifier: null,
+      popup: true,
+    });
+    expect(JSON.stringify(response.body)).not.toContain("notion-secret");
+  });
+  it.each([false, true])(
+    "saves a Notion grant through the normal account flow (reconnect=%s)",
+    async (reconnect) => {
+      const workspace = "00000000-0000-4000-8000-000000000004";
+      const owner = "00000000-0000-4000-8000-000000000005";
+      db.oAuthState.findUnique.mockResolvedValue({
+        ...state(),
+        connectorKey: "notion",
+        reconnectConnectionId: reconnect ? id : null,
+      });
+      db.appConnection.findFirst.mockResolvedValue({
+        ...account,
+        connectorKey: "notion",
+        externalAccountId: `${workspace}:${owner}`,
+      });
+      db.appConnection.create.mockResolvedValue({
+        ...account,
+        connectorKey: "notion",
+      });
+      vi.stubGlobal(
+        "fetch",
+        vi
+          .fn()
+          .mockResolvedValue(
+            Response.json({
+              access_token: "new-notion-access",
+              refresh_token: "new-notion-refresh",
+              token_type: "bearer",
+              bot_id: id,
+              workspace_id: workspace,
+              workspace_name: "My Notion",
+              owner: { type: "user", user: { id: owner } },
+            }),
+          ),
+      );
+      const response = await request(app).get(
+        `/connections/oauth/notion/callback?state=${"x".repeat(32)}&code=code`,
+      );
+      expect(response.headers.location).toContain("success=true");
+      const saved = (
+        reconnect ? db.appConnection.update : db.appConnection.create
+      ).mock.calls[0]![0].data;
+      expect(saved.externalAccountId).toBe(`${workspace}:${owner}`);
+      expect(JSON.parse(saved.encryptedCredentials)).toMatchObject({
+        accessToken: "new-notion-access",
+        refreshToken: "new-notion-refresh",
+      });
+      expect(db.oAuthState.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            resultConnectionId: id,
+            encryptedClientCredentials: null,
+          }),
+        }),
+      );
+      expect(response.headers.location).not.toContain("new-notion-access");
+    },
+  );
+  it("rejects a Notion reconnect to a different workspace/user without replacing the account", async () => {
+    db.oAuthState.findUnique.mockResolvedValue({
+      ...state(),
+      connectorKey: "notion",
+    });
+    db.appConnection.findFirst.mockResolvedValue({
+      ...account,
+      connectorKey: "notion",
+      externalAccountId: "original-workspace:original-user",
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValue(
+          Response.json({
+            access_token: "new-access",
+            token_type: "bearer",
+            bot_id: id,
+            workspace_id: id,
+            owner: { type: "user", user: { id } },
+          }),
+        ),
+    );
+    const response = await request(app).get(
+      `/connections/oauth/notion/callback?state=${"x".repeat(32)}&code=code`,
+    );
+    expect(response.headers.location).toContain("error=oauth_exchange_failed");
+    expect(db.appConnection.update).not.toHaveBeenCalled();
+    expect(db.appConnection.create).not.toHaveBeenCalled();
+  });
+  it("handles Notion denial and rejects reused state before exchanging tokens", async () => {
+    db.oAuthState.findUnique.mockResolvedValue({
+      ...state(),
+      connectorKey: "notion",
+      reconnectConnectionId: null,
+    });
+    const fetcher = vi.fn();
+    vi.stubGlobal("fetch", fetcher);
+    const denied = await request(app).get(
+      `/connections/oauth/notion/callback?state=${"x".repeat(32)}&error=access_denied`,
+    );
+    expect(denied.headers.location).toContain("error=authorization_denied");
+    db.oAuthState.updateMany.mockResolvedValue({ count: 0 });
+    expect(
+      (
+        await request(app).get(
+          `/connections/oauth/notion/callback?state=${"x".repeat(32)}&code=code`,
+        )
+      ).status,
+    ).toBe(400);
+    expect(fetcher).not.toHaveBeenCalled();
+  });
   it.each([
     ["github", "https://github.com", "repo"],
     ["linear", "https://linear.app", "read,issues:create"],

@@ -5,6 +5,7 @@ import {
   sheetsScopes,
   driveScopes,
 } from "./providers/google/oauth";
+import { notionOAuth } from "./providers/notion/oauth";
 
 export const oauthProviders = [
   "slack",
@@ -16,6 +17,7 @@ export const oauthProviders = [
   "todoist",
   "discord",
   "telegram",
+  "notion",
 ] as const;
 export type OAuthProvider = (typeof oauthProviders)[number];
 export type OAuthFamily =
@@ -25,7 +27,8 @@ export type OAuthFamily =
   | "linear"
   | "todoist"
   | "discord"
-  | "telegram";
+  | "telegram"
+  | "notion";
 export type OAuthService = {
   family: OAuthFamily;
   authorizationUrl: string;
@@ -35,6 +38,14 @@ export type OAuthService = {
 };
 
 const services: Readonly<Record<string, OAuthService>> = {
+  notion: {
+    family: "notion",
+    authorizationUrl: notionOAuth.authorizationUrl,
+    tokenUrl: notionOAuth.tokenUrl,
+    testUrl: "https://api.notion.com/v1/users/me",
+    // Notion configures capabilities on the public integration, not URL scopes.
+    scopes: () => [],
+  },
   "google-drive": {
     family: "google",
     ...googleOAuth,

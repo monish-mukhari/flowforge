@@ -10,6 +10,7 @@ import { type OAuthClient, hashState, configuredClient } from "./oauth-client";
 import { exchangeSlack, exchangeGoogle } from "./oauth-exchange";
 import { exchangeApp } from "./oauth-app-exchange";
 import { exchangeTelegram } from "./oauth-telegram";
+import { exchangeNotion } from "./oauth-notion";
 
 export function registerOAuthCallback(router: Router) {
   router.get(
@@ -81,18 +82,20 @@ export function registerOAuthCallback(router: Router) {
                   oauthClient,
                   provider,
                 )
-              : provider === "telegram"
-                ? await exchangeTelegram(
-                    query.code,
-                    state.codeVerifier ?? "",
-                    oauthClient,
-                  )
-                : await exchangeApp(
-                    provider,
-                    query.code,
-                    state.codeVerifier ?? "",
-                    oauthClient,
-                  );
+              : provider === "notion"
+                ? await exchangeNotion(query.code, oauthClient)
+                : provider === "telegram"
+                  ? await exchangeTelegram(
+                      query.code,
+                      state.codeVerifier ?? "",
+                      oauthClient,
+                    )
+                  : await exchangeApp(
+                      provider,
+                      query.code,
+                      state.codeVerifier ?? "",
+                      oauthClient,
+                    );
         const connection = await saveAccount(
           state,
           provider,

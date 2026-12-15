@@ -31,6 +31,38 @@ const tokens = {
   discord: "https://discord.com/api/webhooks/123/fixture-key",
 };
 const request = vi.fn();
+it("executes Notion actions with the saved OAuth grant resolved and refreshed by the host", async () => {
+  vi.stubGlobal("fetch", request);
+  findFirst.mockResolvedValue({
+    id: connectionId,
+    userId: 1,
+    encryptedCredentials: "sealed",
+  });
+  decrypt.mockReturnValue({
+    accessToken: "old-notion",
+    refreshToken: "notion-refresh",
+  });
+  refresh.mockResolvedValue("fresh-notion");
+  request.mockResolvedValue(
+    Response.json({ object: "page", id: connectionId, properties: {} }),
+  );
+  await executeConnectorAction({
+    actionType: "notion",
+    connectorVersion: 1,
+    userId: 1,
+    idempotencyKey: "fixture",
+    actionMetadata: { connectionId, event: "get_page", pageId: connectionId },
+    runMetadata: {},
+  });
+  expect(refresh).toHaveBeenCalledWith({
+    connectionId,
+    connectorKey: "notion",
+    userId: 1,
+  });
+  expect(request.mock.calls[0]![1].headers.Authorization).toBe(
+    "Bearer fresh-notion",
+  );
+});
 it("uses the Discord webhook returned by OAuth when sending a message", async () => {
   vi.stubGlobal("fetch", request);
   findFirst.mockResolvedValue({

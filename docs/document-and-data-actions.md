@@ -7,11 +7,40 @@ actions; use an existing webhook, schedule, Gmail or Sheets trigger to start a r
 
 ## Notion
 
-Create an internal integration in Notion and save its integration token in
-**Connections → Notion** or the builder's account picker. Grant Read content for
-reads, Insert content for creation and Update content for changes. Share the
-relevant pages or data sources with the integration. Testing the connection calls
-`GET /v1/users/me` without creating or changing a page.
+Choose **Connect Notion** in Connections, or **Sign in** in the builder's Setup.
+Notion opens its authorization screen, where the user chooses the workspace and
+pages to share with FlowForge. After approval the saved workspace is selected in
+the normal account picker. No integration token is pasted into the normal flow.
+Testing a saved connection calls `GET /v1/users/me` without changing a page.
+
+An administrator must create a public/OAuth integration in Notion's developer
+portal, enable Read content, Insert content and Update content for these actions,
+and configure `NOTION_CLIENT_ID` and `NOTION_CLIENT_SECRET` on the backend and
+worker. Compose passes these variables to the relevant services. Register this
+exact redirect URI, prefixed by the app's public origin:
+
+```text
+/api/v1/connections/oauth/notion/callback
+```
+
+The existing **Use my own OAuth app** setup is also available when needed. Those
+client credentials are encrypted for the connection. Credentials must stay
+server-side; never include them in a workflow or `NEXT_PUBLIC_` variable.
+
+Notion's consent URL uses `owner=user` and one-time expiring state. Capabilities
+are configured on the Notion integration, not requested as URL scopes; this flow
+does not send unsupported PKCE parameters. Code exchange uses HTTP Basic client
+authentication and a JSON body. Access and optional refresh tokens are encrypted.
+Workspace and authorizing user IDs identify the account; reconnect preserves the
+connection ID only for that same identity. Denial or a failed exchange leaves
+the existing account unchanged. Refresh uses Notion's JSON/Basic token endpoint
+under the existing database row lock when the grant has an expiry; grants with
+no expiry are not assigned an invented lifetime. Disconnect attempts Notion OAuth
+revocation before removing local credentials.
+
+Previously saved internal-token connections continue to execute version 1 actions.
+New connections use OAuth. Create a new authorized connection to replace a legacy
+one; an unrelated public integration cannot be verified as the same legacy account.
 
 The actions are **Create page**, **Get page** and **Update page properties**.
 Creation accepts a parent page ID or data source ID. Supply IDs rather than URLs.
@@ -33,7 +62,8 @@ existing confirmation. An uncertain write must be checked in Notion before retry
 
 References: [page creation](https://developers.notion.com/reference/post-page),
 [property updates](https://developers.notion.com/reference/patch-page),
-[API versioning](https://developers.notion.com/reference/versioning).
+[API versioning](https://developers.notion.com/reference/versioning),
+[OAuth authorization](https://developers.notion.com/docs/authorization).
 
 ## Google Drive
 

@@ -5,6 +5,7 @@ import {
 } from "@repo/connectors/credentials";
 import type { AppConnection, Prisma } from "@prisma/client";
 import prisma from "./index";
+import { notionOAuth } from "@repo/connectors/providers/notion/oauth";
 import {
   decryptConnectionCredentials,
   encryptConnectionCredentials,
@@ -34,7 +35,31 @@ function refreshRequest(
   connectorKey: OAuthConnectorKey,
   refreshToken: string,
   clients: OAuthClients,
-): { url: string; headers: Record<string, string>; body: URLSearchParams } {
+): {
+  url: string;
+  headers: Record<string, string>;
+  body: URLSearchParams | string;
+} {
+  if (connectorKey === "notion") {
+    const client = clients.notion;
+    if (!client)
+      throw new ConnectionTokenError(
+        "Notion OAuth refresh is not configured",
+        "OAUTH_NOT_CONFIGURED",
+      );
+    return {
+      url: notionOAuth.tokenUrl,
+      headers: {
+        authorization: `Basic ${Buffer.from(`${client.clientId}:${client.clientSecret}`).toString("base64")}`,
+        "content-type": "application/json",
+        "Notion-Version": notionOAuth.version,
+      },
+      body: JSON.stringify({
+        grant_type: "refresh_token",
+        refresh_token: refreshToken,
+      }),
+    };
+  }
   if (connectorKey !== "slack") {
     const client = clients[oauthService(connectorKey)!.family];
     if (!client)
@@ -99,6 +124,7 @@ function oauthClientsFromEnvironment(): OAuthClients {
     "linear",
     "todoist",
     "discord",
+    "notion",
   ] as const) {
     const clientId = process.env[`${family.toUpperCase()}_CLIENT_ID`];
     const clientSecret = process.env[`${family.toUpperCase()}_CLIENT_SECRET`];
@@ -292,6 +318,32 @@ export async function revokeProviderAccess(
   fetchImpl: typeof fetch = fetch,
 ) {
   const credentials = decryptConnectionCredentials(encryptedCredentials);
+  if (connectorKey === "notion") {
+    // Old internal-token connections have no public OAuth grant to revoke.
+    const token = String(credentials.accessToken ?? "");
+    if (!token) return;
+    const client =
+      credentials.oauthClientId && credentials.oauthClientSecret
+        ? {
+            clientId: String(credentials.oauthClientId),
+            clientSecret: String(credentials.oauthClientSecret),
+          }
+        : oauthClientsFromEnvironment().notion;
+    if (!client) throw new Error("Notion OAuth revocation is not configured");
+    const response = await fetchImpl(notionOAuth.revokeUrl, {
+      method: "POST",
+      redirect: "error",
+      signal: AbortSignal.timeout(10000),
+      headers: {
+        authorization: `Basic ${Buffer.from(`${client.clientId}:${client.clientSecret}`).toString("base64")}`,
+        "content-type": "application/json",
+        "Notion-Version": notionOAuth.version,
+      },
+      body: JSON.stringify({ token }),
+    });
+    if (!response.ok) throw new Error("Notion rejected token revocation");
+    return;
+  }
   // Telegram login grants identity and bot access, not ownership of the shared bot.
   // Removing one saved account must never invalidate the application's bot token.
   if (connectorKey === "telegram") return;

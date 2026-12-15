@@ -15,6 +15,70 @@ beforeEach(() => {
   db.$transaction.mockImplementation(async (callback) => callback(db));
   db.$queryRaw.mockResolvedValue([{ id: "connection" }]);
 });
+it("refreshes Notion with JSON and Basic auth, preserving metadata and rotated tokens", async () => {
+  db.appConnection.findFirst.mockResolvedValue({
+    id: "connection",
+    expiresAt: new Date(0),
+    encryptedCredentials: JSON.stringify({
+      accessToken: "old",
+      refreshToken: "old-refresh",
+      oauthClientId: "own-id",
+      oauthClientSecret: "own-secret",
+      workspaceId: "workspace",
+    }),
+  });
+  const fetcher = vi
+    .fn()
+    .mockResolvedValue(
+      Response.json({ access_token: "fresh", refresh_token: "rotated" }),
+    );
+  expect(
+    await getConnectionAccessToken({
+      connectionId: "connection",
+      connectorKey: "notion",
+      fetchImpl: fetcher,
+    }),
+  ).toBe("fresh");
+  const [url, init] = fetcher.mock.calls[0]!;
+  expect(url).toBe("https://api.notion.com/v1/oauth/token");
+  expect(init.headers.authorization).toBe(
+    `Basic ${Buffer.from("own-id:own-secret").toString("base64")}`,
+  );
+  expect(init.headers["content-type"]).toBe("application/json");
+  expect(JSON.parse(init.body)).toEqual({
+    grant_type: "refresh_token",
+    refresh_token: "old-refresh",
+  });
+  expect(
+    JSON.parse(
+      db.appConnection.update.mock.calls[0]![0].data.encryptedCredentials,
+    ),
+  ).toMatchObject({
+    accessToken: "fresh",
+    refreshToken: "rotated",
+    workspaceId: "workspace",
+    oauthClientId: "own-id",
+  });
+});
+it("uses a Notion grant with no expiry without inventing a refresh schedule", async () => {
+  db.appConnection.findFirst.mockResolvedValue({
+    id: "connection",
+    expiresAt: null,
+    encryptedCredentials: JSON.stringify({
+      accessToken: "notion-access",
+      refreshToken: "notion-refresh",
+    }),
+  });
+  const fetcher = vi.fn();
+  expect(
+    await getConnectionAccessToken({
+      connectionId: "connection",
+      connectorKey: "notion",
+      fetchImpl: fetcher,
+    }),
+  ).toBe("notion-access");
+  expect(fetcher).not.toHaveBeenCalled();
+});
 it.each([
   ["linear", "https://api.linear.app/oauth/token"],
   ["todoist", "https://api.todoist.com/oauth/access_token"],

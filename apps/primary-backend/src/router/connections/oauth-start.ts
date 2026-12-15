@@ -96,7 +96,8 @@ export function registerOAuthStart(router: Router) {
           tokenHash: hashState(state),
           popup: suppliedClient.popup,
           reconnectConnectionId: suppliedClient.reconnectConnectionId,
-          codeVerifier: provider !== "slack" ? verifier : null,
+          codeVerifier:
+            provider !== "slack" && provider !== "notion" ? verifier : null,
           encryptedClientCredentials: customClient
             ? encryptConnectionCredentials(customClient)
             : null,
@@ -134,7 +135,15 @@ export function registerOAuthStart(router: Router) {
             .digest("base64url"),
         }).toString();
       }
-      if (service.family !== "google" && provider !== "slack") {
+      if (provider === "notion") {
+        authorizationUrl.search = new URLSearchParams({
+          client_id: oauthClient.clientId,
+          redirect_uri: callbackUrl(provider),
+          response_type: "code",
+          owner: "user",
+          state,
+        }).toString();
+      } else if (service.family !== "google" && provider !== "slack") {
         authorizationUrl.search = new URLSearchParams({
           client_id: oauthClient.clientId,
           redirect_uri: callbackUrl(provider),

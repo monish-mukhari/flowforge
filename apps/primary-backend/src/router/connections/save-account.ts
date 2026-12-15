@@ -8,6 +8,7 @@ import type { OAuthClient } from "./oauth-client";
 import type { exchangeGoogle, exchangeSlack } from "./oauth-exchange";
 import type { exchangeApp } from "./oauth-app-exchange";
 import type { exchangeTelegram } from "./oauth-telegram";
+import type { exchangeNotion } from "./oauth-notion";
 
 type Exchange = Awaited<
   ReturnType<
@@ -15,6 +16,7 @@ type Exchange = Awaited<
     | typeof exchangeSlack
     | typeof exchangeApp
     | typeof exchangeTelegram
+    | typeof exchangeNotion
   >
 >;
 

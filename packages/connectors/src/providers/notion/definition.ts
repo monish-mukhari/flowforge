@@ -4,9 +4,10 @@ import { NOTION_ACTIONS } from "./actions";
 export const notionDefinition = {
   ...tokenDefinition({
     key: "notion",
+    oauthProvider: "notion",
     name: "Notion",
     description:
-      "Create, read and update Notion pages with an integration token.",
+      "Create, read and update pages authorized through your Notion account.",
     actions: NOTION_ACTIONS,
     credential: {
       label: "Notion integration token",

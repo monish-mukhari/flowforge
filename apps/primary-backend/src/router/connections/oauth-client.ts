@@ -25,7 +25,8 @@ export function configuredClient(provider: string): OAuthClient | undefined {
     | "LINEAR"
     | "TODOIST"
     | "DISCORD"
-    | "TELEGRAM";
+    | "TELEGRAM"
+    | "NOTION";
   const clientId = config[`${prefix}_CLIENT_ID`];
   const clientSecret = config[`${prefix}_CLIENT_SECRET`];
   if (family === "telegram" && !config.TELEGRAM_BOT_TOKEN) return undefined;

@@ -43,6 +43,38 @@ describe("OAuth connection lifecycle", () => {
       }),
     );
   });
+  it("revokes Notion at its own endpoint using the public integration's client", async () => {
+    const fetcher = vi.fn().mockResolvedValue(Response.json({}));
+    await revokeProviderAccess(
+      "notion",
+      encryptConnectionCredentials({
+        accessToken: "notion-access",
+        oauthClientId: "notion-client",
+        oauthClientSecret: "notion-secret",
+      }),
+      fetcher,
+    );
+    expect(fetcher).toHaveBeenCalledWith(
+      "https://api.notion.com/v1/oauth/revoke",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ token: "notion-access" }),
+        headers: expect.objectContaining({
+          authorization: `Basic ${Buffer.from("notion-client:notion-secret").toString("base64")}`,
+          "content-type": "application/json",
+        }),
+      }),
+    );
+  });
+  it("does not send legacy Notion internal tokens to an OAuth revocation endpoint", async () => {
+    const fetcher = vi.fn();
+    await revokeProviderAccess(
+      "notion",
+      encryptConnectionCredentials({ token: "legacy-token" }),
+      fetcher,
+    );
+    expect(fetcher).not.toHaveBeenCalled();
+  });
   it("revokes Discord authorization and removes its channel webhook", async () => {
     const fetcher = vi
       .fn()
