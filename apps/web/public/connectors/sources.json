@@ -106,5 +106,10 @@
     "provider": "Tabler Icons",
     "source": "https://raw.githubusercontent.com/tabler/tabler-icons/main/icons/outline/database.svg",
     "license": "Tabler-LICENSE.txt"
+  },
+  "notion.png": {
+    "provider": "Notion",
+    "source": "https://www.notion.com/front-static/logo-ios.png",
+    "guidelines": "https://notion.notion.site/Notion-Trademark-Usage-Guidelines-9826313c686a4f6e9d8a48347162714b"
   }
 }

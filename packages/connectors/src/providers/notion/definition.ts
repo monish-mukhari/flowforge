@@ -39,5 +39,6 @@ export const notionDefinition = {
       return [];
     },
   }),
+  icon: { src: "/connectors/notion.png", monochrome: false },
   accountFields: ["pageId", "parentId", "properties"],
 };

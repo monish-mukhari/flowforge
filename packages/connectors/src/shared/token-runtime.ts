@@ -58,7 +58,10 @@ async function send(
   return data;
 }
 export function tokenRuntime<K extends string>(
-  def: ReturnType<typeof tokenDefinition<K>>,
+  def: Pick<
+    ReturnType<typeof tokenDefinition<K>>,
+    "key" | "credential" | "schema" | "actions" | "validation"
+  >,
   execute: (context: {
     token: string;
     op: string;
