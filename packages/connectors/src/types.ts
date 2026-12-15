@@ -12,6 +12,7 @@ export type Resource =
   | "emoji"
   | (string & {});
 export type EventField = {
+  acceptsJson?: boolean;
   acceptsList?: boolean;
   key: string;
   label: string;

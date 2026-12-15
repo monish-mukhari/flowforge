@@ -73,6 +73,7 @@ export async function testConnection(connection: {
   const connectorKey = connection.connectorKey as
     | "slack"
     | "google-sheets"
+    | "google-drive"
     | "gmail";
   const accessToken = await getConnectionAccessToken({
     connectionId: connection.id,

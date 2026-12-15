@@ -1,4 +1,7 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
+vi.mock("@repo/db/data-store", () => ({
+  executeDataStore: vi.fn().mockResolvedValue({ value: 1 }),
+}));
 import { executeConnectorAction } from "./connector-executors";
 import {
   actionConfigurationErrors,
@@ -22,6 +25,7 @@ function run(
     actionMetadata: { event, ...fields },
     runMetadata,
     userId: 1,
+    workflowId: "fixture-workflow",
     idempotencyKey: "fixture",
   });
 }
@@ -147,6 +151,14 @@ describe("built-in workflow tools", () => {
     for (const event of tool.actions!) {
       it(tool.name + " / " + event.label, async () => {
         const samples: Record<string, string> = {
+          namespace: "fixture",
+          key: "key",
+          input:
+            tool.key === "csv-tools"
+              ? event.value === "parse"
+                ? "a\n1"
+                : '[{"a":1}]'
+              : '{"a":1}',
           date: "2026-12-12",
           end: "2026-12-13",
           amount: "2",

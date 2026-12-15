@@ -18,6 +18,7 @@ describe("versioned connector registry", () => {
       "http@1",
       "slack@1",
       "google-sheets@1",
+      "google-drive@1",
       "edit-fields@1",
       "text-tools@1",
       "date-time@1",
@@ -30,11 +31,15 @@ describe("versioned connector registry", () => {
       "summarize@1",
       "aggregate@1",
       "compare-lists@1",
+      "json-tools@1",
+      "csv-tools@1",
+      "data-store@1",
       "github@1",
       "linear@1",
       "todoist@1",
       "telegram@1",
       "discord@1",
+      "notion@1",
     ]);
   });
 

@@ -18,6 +18,7 @@ matching pair in the host environment:
 | Slack         | `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`       | `/api/v1/connections/oauth/slack/callback`         |
 | Gmail         | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`     | `/api/v1/connections/oauth/gmail/callback`         |
 | Google Sheets | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`     | `/api/v1/connections/oauth/google-sheets/callback` |
+| Google Drive  | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`     | `/api/v1/connections/oauth/google-drive/callback`  |
 
 Prefix the callback path with `APP_PUBLIC_URL` and register that exact URL in the
 provider console. For example, if `APP_PUBLIC_URL` is

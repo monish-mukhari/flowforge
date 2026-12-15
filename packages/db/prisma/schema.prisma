@@ -72,6 +72,34 @@ model User {
   jonaUsage               JonaCreditUsage[]
   workflowGenerations     WorkflowGeneration[]
   jonaConversations       JonaConversation[]
+  dataStoreEntries        DataStoreEntry[]
+  dataStoreWrites         DataStoreWrite[]
+}
+
+model DataStoreEntry {
+  userId Int
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workflowId String
+  workflow Zap @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+  namespace String @db.VarChar(64)
+  key String @db.VarChar(128)
+  value Json
+  updatedAt DateTime @updatedAt
+
+  @@id([userId, workflowId, namespace, key])
+}
+
+model DataStoreWrite {
+  userId Int
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workflowId String
+  workflow Zap @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+  idempotencyKey String
+  fingerprint String
+  result Json
+  createdAt DateTime @default(now())
+
+  @@id([userId, workflowId, idempotencyKey])
 }
 
 model JonaCreditAccount {
@@ -189,6 +217,8 @@ model PasswordResetToken {
 }
 
 model Zap {
+  dataStoreEntries DataStoreEntry[]
+  dataStoreWrites DataStoreWrite[]
   id               String               @id @default(uuid())
   userId           Int                  @map("user_id")
   user             User                 @relation(fields: [userId], references: [id], onDelete: Cascade)

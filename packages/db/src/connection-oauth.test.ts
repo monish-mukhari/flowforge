@@ -105,7 +105,7 @@ describe("OAuth connection lifecycle", () => {
         );
     },
   );
-  it.each(["google-sheets", "gmail"] as const)(
+  it.each(["google-sheets", "gmail", "google-drive"] as const)(
     "revokes %s with the refresh token",
     async (provider) => {
       const fetchImpl = vi.fn().mockResolvedValue(new Response(null));

@@ -25,3 +25,21 @@ export const sheetsScopes = [
   "https://www.googleapis.com/auth/spreadsheets",
   "https://www.googleapis.com/auth/drive.metadata.readonly",
 ];
+
+export function driveScopes(
+  required: readonly string[],
+  granted: readonly string[],
+) {
+  const allowed = [
+    "https://www.googleapis.com/auth/drive.readonly",
+    "https://www.googleapis.com/auth/drive.file",
+  ];
+  const scopes = [...required, ...granted].filter((scope) =>
+    allowed.includes(scope),
+  );
+  return [
+    "openid",
+    "email",
+    ...new Set(scopes.length ? scopes : [allowed[0]!]),
+  ];
+}

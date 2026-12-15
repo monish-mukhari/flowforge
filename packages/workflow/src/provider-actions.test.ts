@@ -174,46 +174,73 @@ describe("shared action contracts", () => {
       );
       for (const event of events) {
         const metadata = [
-          "github",
-          "linear",
-          "todoist",
-          "discord",
-          "telegram",
+          "google-drive",
+          "notion",
+          "json-tools",
+          "csv-tools",
+          "data-store",
         ].includes(app)
           ? {
-              connectionId,
+              ...(["google-drive", "notion"].includes(app)
+                ? { connectionId }
+                : {}),
               event: event.value,
               ...Object.fromEntries(
                 event.fields.map((field) => [
                   field.key,
                   (
                     {
-                      repository: "owner/repo",
-                      number: "7",
-                      chatId: "123",
+                      pageId: connectionId,
+                      parentId: connectionId,
+                      properties: '{"title":{"title":[]}}',
+                      parentType: "page_id",
+                      encoding: "utf8",
+                      mimeType: "text/plain",
+                      namespace: "fixture",
+                      key: "key",
+                      amount: "1",
+                      value: "1",
+                      input: "{}",
                     } as Record<string, string>
                   )[field.key] ?? "example",
                 ]),
               ),
             }
-          : {
-              ...base,
-              event: event.value,
-              value: event.value === "boolean" ? "true" : "1",
-              date: "2026-12-12",
-              end: "2026-12-13",
-              amount: "1",
-              find: "H",
-              items: "1",
-              other: "2",
-              target: "2",
-              limit: "1",
-              left: "2",
-              right: "1",
-              ...(event.value === "append_rows"
-                ? { values: '[["Ada","ada@example.invalid"]]' }
-                : {}),
-            };
+          : ["github", "linear", "todoist", "discord", "telegram"].includes(app)
+            ? {
+                connectionId,
+                event: event.value,
+                ...Object.fromEntries(
+                  event.fields.map((field) => [
+                    field.key,
+                    (
+                      {
+                        repository: "owner/repo",
+                        number: "7",
+                        chatId: "123",
+                      } as Record<string, string>
+                    )[field.key] ?? "example",
+                  ]),
+                ),
+              }
+            : {
+                ...base,
+                event: event.value,
+                value: event.value === "boolean" ? "true" : "1",
+                date: "2026-12-12",
+                end: "2026-12-13",
+                amount: "1",
+                find: "H",
+                items: "1",
+                other: "2",
+                target: "2",
+                limit: "1",
+                left: "2",
+                right: "1",
+                ...(event.value === "append_rows"
+                  ? { values: '[["Ada","ada@example.invalid"]]' }
+                  : {}),
+              };
         expect(actionConfigurationErrors(app, metadata)).toEqual([]);
         for (const field of event.fields.filter((field) => field.required))
           expect(

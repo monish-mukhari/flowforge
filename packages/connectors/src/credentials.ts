@@ -3,11 +3,13 @@ import {
   googleOAuth,
   gmailScopes,
   sheetsScopes,
+  driveScopes,
 } from "./providers/google/oauth";
 
 export const oauthProviders = [
   "slack",
   "google-sheets",
+  "google-drive",
   "gmail",
   "github",
   "linear",
@@ -33,6 +35,12 @@ export type OAuthService = {
 };
 
 const services: Readonly<Record<string, OAuthService>> = {
+  "google-drive": {
+    family: "google",
+    ...googleOAuth,
+    testUrl: googleOAuth.userInfoUrl,
+    scopes: driveScopes,
+  },
   discord: {
     family: "discord",
     authorizationUrl: "https://discord.com/oauth2/authorize",

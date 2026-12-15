@@ -72,7 +72,9 @@ export function registerOAuthCallback(router: Router) {
         const exchanged =
           provider === "slack"
             ? await exchangeSlack(query.code, oauthClient)
-            : provider === "gmail" || provider === "google-sheets"
+            : provider === "gmail" ||
+                provider === "google-sheets" ||
+                provider === "google-drive"
               ? await exchangeGoogle(
                   query.code,
                   state.codeVerifier ?? "",

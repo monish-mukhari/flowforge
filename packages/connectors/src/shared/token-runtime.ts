@@ -2,21 +2,23 @@ import type { CredentialContext, HostActionRuntime } from "../host-types";
 import { eventErrors } from "./validation";
 import { ProviderActionError } from "./http-client";
 import type { tokenDefinition } from "./token-definition";
+import { boundedJson, jsonValue } from "../builtins/data-values";
 type TokenRequest = {
   url: string;
+  method?: "GET" | "POST" | "PATCH";
   headers?: Record<string, string>;
   body?: unknown;
   emptyResponse?: boolean;
 };
 async function send(
-  { url, headers, body, emptyResponse }: TokenRequest,
+  { url, headers, body, emptyResponse, method }: TokenRequest,
   app: string,
   write: boolean,
   signal?: AbortSignal,
 ) {
   const timeout = AbortSignal.timeout(12000);
   const res = await fetch(url, {
-    method: body ? "POST" : "GET",
+    method: method ?? (body ? "POST" : "GET"),
     headers: { "Content-Type": "application/json", ...headers },
     body: body ? JSON.stringify(body) : undefined,
     redirect: "error",
@@ -107,7 +109,9 @@ export function tokenRuntime<K extends string>(
         const fields = Object.fromEntries(
           event.fields.map((f) => [
             f.key,
-            ctx.parse(String(raw[f.key] ?? ""), ctx.runMetadata),
+            f.acceptsJson
+              ? boundedJson(jsonValue(String(raw[f.key] ?? ""), ctx))
+              : ctx.parse(String(raw[f.key] ?? ""), ctx.runMetadata),
           ]),
         );
         const errors = eventErrors(

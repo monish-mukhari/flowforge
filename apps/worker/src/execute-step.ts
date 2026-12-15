@@ -71,6 +71,7 @@ export async function executeStep(step: ClaimedStep, signal: AbortSignal) {
       actionMetadata,
       runMetadata,
       userId: step.zapRun.zap.userId,
+      workflowId: step.zapRun.zap.id,
       idempotencyKey: step.idempotencyKey,
       signal,
       isTest: step.zapRun.isTest,

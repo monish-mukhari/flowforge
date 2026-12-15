@@ -4,12 +4,14 @@ import { linearDefinition } from "./providers/linear/definition";
 import { todoistDefinition } from "./providers/todoist/definition";
 import { telegramDefinition } from "./providers/telegram/definition";
 import { discordDefinition } from "./providers/discord/definition";
+import { notionDefinition } from "./providers/notion/definition";
 export const tokenDefinitions = [
   githubDefinition,
   linearDefinition,
   todoistDefinition,
   telegramDefinition,
   discordDefinition,
+  notionDefinition,
 ] as const;
 export type TokenApp = (typeof tokenDefinitions)[number]["key"];
 export const tokenApps = tokenDefinitions.map((def) => def.key);

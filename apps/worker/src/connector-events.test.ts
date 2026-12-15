@@ -14,6 +14,30 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 describe("connector event preflight", () => {
+  it("enforces Drive upload permissions before resolving credentials", async () => {
+    db.appConnection.findFirst.mockResolvedValue({
+      id: connectionId,
+      userId: 7,
+      scopes: ["https://www.googleapis.com/auth/drive.readonly"],
+    });
+    await expect(
+      executeConnectorAction({
+        actionType: "google-drive",
+        connectorVersion: 1,
+        actionMetadata: {
+          event: "upload_file",
+          connectionId,
+          name: "a.txt",
+          encoding: "utf8",
+        },
+        runMetadata: {},
+        userId: 7,
+        idempotencyKey: "fixture",
+      }),
+    ).rejects.toThrow("CONNECTION_PERMISSIONS_REQUIRED");
+    expect(accessToken).not.toHaveBeenCalled();
+  });
+
   it("rejects inaccessible accounts before requesting a token or calling the app", async () => {
     db.appConnection.findFirst.mockResolvedValue(null);
     const fetcher = vi.fn();

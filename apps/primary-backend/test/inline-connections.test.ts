@@ -211,39 +211,64 @@ describe("inline account authorization", () => {
       new URL(result.body.authorizationUrl).searchParams.get("scope"),
     ).toContain("channels:history");
   });
-  it("uses the Gmail callback when exchanging a Google code and preserves the account identity", async () => {
-    db.oAuthState.findUnique.mockResolvedValue({
-      ...state(),
-      connectorKey: "gmail",
-      codeVerifier: "pkce",
-    });
-    db.appConnection.findFirst.mockResolvedValue({
-      ...account,
-      connectorKey: "gmail",
-      externalAccountId: "google-sub",
-    });
-    const fetcher = vi
-      .fn()
-      .mockResolvedValueOnce(
-        Response.json({
-          access_token: "google-token",
-          scope: "openid email https://www.googleapis.com/auth/gmail.readonly",
-        }),
-      )
-      .mockResolvedValueOnce(
-        Response.json({ sub: "google-sub", email: "fixture@example.invalid" }),
+  it.each(["gmail", "google-drive"])(
+    "uses the %s callback when exchanging a Google code and preserves the account identity",
+    async (provider) => {
+      db.oAuthState.findUnique.mockResolvedValue({
+        ...state(),
+        connectorKey: provider,
+        codeVerifier: "pkce",
+      });
+      db.appConnection.findFirst.mockResolvedValue({
+        ...account,
+        connectorKey: provider,
+        externalAccountId: "google-sub",
+      });
+      const fetcher = vi
+        .fn()
+        .mockResolvedValueOnce(
+          Response.json({
+            access_token: "google-token",
+            scope: `openid email https://www.googleapis.com/auth/${provider === "gmail" ? "gmail" : "drive"}.readonly`,
+          }),
+        )
+        .mockResolvedValueOnce(
+          Response.json({
+            sub: "google-sub",
+            email: "fixture@example.invalid",
+          }),
+        );
+      vi.stubGlobal("fetch", fetcher);
+      const result = await request(app).get(
+        `/connections/oauth/${provider}/callback?state=${"x".repeat(32)}&code=code`,
       );
-    vi.stubGlobal("fetch", fetcher);
-    const result = await request(app).get(
-      `/connections/oauth/gmail/callback?state=${"x".repeat(32)}&code=code`,
+      expect(result.status).toBe(302);
+      expect(result.headers.location).toContain("success=true");
+      expect(fetcher.mock.calls[0]![1].body.get("redirect_uri")).toContain(
+        `/oauth/${provider}/callback`,
+      );
+      expect(fetcher.mock.calls[0]![1].body.get("code_verifier")).toBe("pkce");
+      expect(db.appConnection.update.mock.calls[0]![0].where.id).toBe(id);
+    },
+  );
+
+  it("starts Drive with event-specific scopes, its own callback and PKCE", async () => {
+    db.oAuthState.create.mockResolvedValue({ id: flowId });
+    const result = await request(app)
+      .post("/connections/oauth/google-drive/start")
+      .send({
+        popup: true,
+        requiredScopes: ["https://www.googleapis.com/auth/drive.file"],
+      });
+    expect(result.status).toBe(200);
+    const url = new URL(result.body.authorizationUrl);
+    expect(url.searchParams.get("scope")).toBe(
+      "openid email https://www.googleapis.com/auth/drive.file",
     );
-    expect(result.status).toBe(302);
-    expect(result.headers.location).toContain("success=true");
-    expect(fetcher.mock.calls[0]![1].body.get("redirect_uri")).toContain(
-      "/oauth/gmail/callback",
+    expect(url.searchParams.get("redirect_uri")).toContain(
+      "/oauth/google-drive/callback",
     );
-    expect(fetcher.mock.calls[0]![1].body.get("code_verifier")).toBe("pkce");
-    expect(db.appConnection.update.mock.calls[0]![0].where.id).toBe(id);
+    expect(url.searchParams.get("code_challenge_method")).toBe("S256");
   });
 
   it("checks ownership before renaming and never returns credentials", async () => {

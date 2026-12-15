@@ -23,6 +23,7 @@ vi.mock("@repo/db/connection-crypto", () => ({
 }));
 const connectionId = "00000000-0000-4000-8000-000000000001";
 const tokens = {
+  notion: "fixture-key",
   github: "fixture-key",
   linear: "fixture-key",
   todoist: "fixture-key",
@@ -294,6 +295,7 @@ it.each(tokenApps)(
     request.mockResolvedValue(
       Response.json({
         id: "1",
+        object: "user",
         results: [],
         data: { viewer: { id: "1" } },
         ok: true,

@@ -1,5 +1,7 @@
 import { builtinDefinitions } from "./builtins/definitions";
 import { tools } from "./builtins/tools";
+import { dataTools } from "./builtins/data-tools";
+import { dataStoreDefinition } from "./builtins/data-store";
 import { tokenDefinitions } from "./token-connections";
 import { gmailDefinition } from "./providers/google/gmail/definition";
 import { jonaDefinition } from "./providers/jona/definition";
@@ -8,6 +10,7 @@ import { solanaDefinition } from "./providers/solana/definition";
 import { httpDefinition } from "./providers/http/definition";
 import { slackDefinition } from "./providers/slack/definition";
 import { sheetsDefinition } from "./providers/google/sheets/definition";
+import { driveDefinition } from "./providers/google/drive/definition";
 import { z } from "zod";
 import type { ConnectorDefinition } from "./types";
 import { eventErrors } from "./shared/validation";
@@ -29,8 +32,11 @@ export const connectorDefinitions: ConnectorDefinition[] = [
   httpDefinition,
   slackDefinition,
   sheetsDefinition,
+  driveDefinition,
   ...builtinDefinitions,
   ...tools,
+  ...dataTools,
+  dataStoreDefinition,
   ...tokenDefinitions,
 ];
 export function createDefinitionRegistry(

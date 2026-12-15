@@ -2,6 +2,8 @@ import { versionRegistry } from "./shared/version-registry";
 /** Server-only adapters for integrations which use host-owned resources. */
 import { runtime as jona } from "./providers/jona/execute";
 import { toolRuntimes } from "./builtins/execute";
+import { dataToolRuntimes } from "./builtins/data-execute";
+import { dataStoreRuntime } from "./builtins/data-store-execute";
 import { tokenRuntimes } from "./token-runtimes";
 import { runtime as smtp } from "./providers/smtp/execute";
 import { runtime as http } from "./providers/http/execute";
@@ -24,6 +26,8 @@ export const hostActionRuntimes = createHostActionRegistry([
   http,
   solana,
   ...toolRuntimes,
+  ...dataToolRuntimes,
+  dataStoreRuntime,
   ...tokenRuntimes,
 ]);
 export const hostActionRuntimeFor = hostActionRuntimes.get;

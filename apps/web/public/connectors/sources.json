@@ -83,5 +83,28 @@
     "provider": "Solana",
     "source": "https://cdn.worldvectorlogo.com/logos/solana.svg",
     "guidelines": "https://solana.com/branding"
+  },
+  "notion.svg": {
+    "provider": "Simple Icons",
+    "source": "https://raw.githubusercontent.com/simple-icons/simple-icons/develop/icons/notion.svg"
+  },
+  "google-drive.png": {
+    "provider": "Google",
+    "source": "https://www.gstatic.com/images/branding/product/2x/drive_2020q4_48dp.png"
+  },
+  "json-tools.svg": {
+    "provider": "Bootstrap Icons",
+    "source": "https://raw.githubusercontent.com/twbs/icons/main/icons/filetype-json.svg",
+    "license": "Bootstrap-Icons-LICENSE.txt"
+  },
+  "csv-tools.svg": {
+    "provider": "Bootstrap Icons",
+    "source": "https://raw.githubusercontent.com/twbs/icons/main/icons/filetype-csv.svg",
+    "license": "Bootstrap-Icons-LICENSE.txt"
+  },
+  "data-store.svg": {
+    "provider": "Tabler Icons",
+    "source": "https://raw.githubusercontent.com/tabler/tabler-icons/main/icons/outline/database.svg",
+    "license": "Tabler-LICENSE.txt"
   }
 }

@@ -209,6 +209,7 @@ and rollback procedures.
 
 ## Documentation
 
+- [Document and data actions](docs/document-and-data-actions.md): Notion, Google Drive, JSON/CSV and persistent Data Store setup and limits.
 - [Workflow guide](docs/workflow-guide.md): builder, connections, testing, Jona,
   templates, imports, and webhook behavior.
 - [Production runbook](docs/production-runbook.md): VM setup, OAuth configuration,

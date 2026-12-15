@@ -417,7 +417,9 @@ function OAuthConnection({
       </div>
       <p className="mt-3 max-w-3xl text-sm leading-6 text-secondary">
         Create an OAuth app in your{" "}
-        {provider === "gmail" || provider === "google-sheets"
+        {provider === "gmail" ||
+        provider === "google-sheets" ||
+        provider === "google-drive"
           ? "Google Cloud"
           : name}{" "}
         account, add the callback URL below, then paste its credentials. They

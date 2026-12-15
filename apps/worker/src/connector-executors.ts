@@ -14,6 +14,7 @@ import { oauthService, type OAuthProvider } from "@repo/connectors/credentials";
 import { z } from "zod";
 import { parse } from "./parser";
 import { sendEmail } from "./email";
+import { executeDataStore } from "@repo/db/data-store";
 
 const objectSchema = z.record(z.string(), z.unknown());
 
@@ -59,6 +60,16 @@ export async function executeConnectorAction(input: ActionInput) {
         signal: input.signal,
         parse,
         sendEmail,
+        dataStore: (command) => {
+          if (!input.workflowId)
+            throw new Error("Data Store requires a saved workflow.");
+          return executeDataStore(
+            userId,
+            input.workflowId,
+            idempotencyKey,
+            command,
+          );
+        },
         connectionCredentials: async (id, key) => {
           const connection = await ownedConnection(id, userId, key);
           const credentials = decryptConnectionCredentials(
@@ -104,7 +115,7 @@ export async function executeConnectorAction(input: ActionInput) {
       );
     const token = await getConnectionAccessToken({
       connectionId: connection.id,
-      connectorKey: actionType as "gmail" | "google-sheets" | "slack",
+      connectorKey: actionType as OAuthProvider,
       userId: connection.userId,
     });
     function renderValue(value: unknown): unknown {

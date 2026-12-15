@@ -8,6 +8,9 @@ the applications.
 
 ## Launch prerequisites
 
+Google Drive and Notion setup, required Drive callback/scopes, and the Data Store
+migration are documented in [document and data actions](document-and-data-actions.md).
+
 1. Point the production domain's A/AAAA records at the host and allow inbound TCP
    80/443 and UDP 443. Caddy obtains and renews the certificate automatically.
 2. Copy `.env.production.example` to a secret-managed production environment file.

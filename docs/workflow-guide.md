@@ -23,6 +23,9 @@ layout supports light and dark themes, narrow screens and reduced motion.
 
 ## Configure and test workflows
 
+For Notion page actions, Google Drive file actions, JSON/CSV conversion and persistent
+Data Store values, see [document and data actions](document-and-data-actions.md).
+
 Slack, Google Sheets, and Gmail accounts can be connected directly from Setup in a
 sign-in popup. The builder automatically selects the authorized account. Change
 opens a searchable list of saved accounts; the account menu supports viewing

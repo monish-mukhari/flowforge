@@ -8,6 +8,7 @@ export type ActionInput = {
   actionMetadata: Record<string, unknown>;
   runMetadata: Record<string, unknown>;
   userId: number;
+  workflowId?: string;
   idempotencyKey: string;
   signal?: AbortSignal;
 };

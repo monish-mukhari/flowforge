@@ -41,7 +41,17 @@ export type WalletContext = ActionContext & {
     encryptedSecretKey: string,
   ) => Promise<Record<string, unknown>>;
 };
-export type HostActionContext = EmailContext & WalletContext;
+export type DataStoreCommand = {
+  op: "get" | "set" | "delete" | "increment";
+  namespace: string;
+  key: string;
+  value?: unknown;
+  amount?: number;
+};
+export type HostActionContext = EmailContext &
+  WalletContext & {
+    dataStore?: (command: DataStoreCommand) => Promise<Record<string, unknown>>;
+  };
 export type HostActionRuntime = {
   key: string;
   versions: Record<number, (context: HostActionContext) => Promise<unknown>>;

@@ -39,11 +39,12 @@ jobs:
       - name: Verify workflow generation and credit persistence
         run: |
           npm run generate --workspace=@repo/db
-          npx vitest run apps/primary-backend/test/workflow-builder.integration.test.ts packages/db/src/jona-credits.integration.test.ts
+          npx vitest run apps/primary-backend/test/workflow-builder.integration.test.ts packages/db/src/jona-credits.integration.test.ts packages/db/src/data-store.integration.test.ts
         env:
           DATABASE_URL: postgresql://flowforge:flowforge@localhost:5432/flowforge?schema=public
           WORKFLOW_BUILDER_DB_TESTS: "true"
           JONA_DB_TESTS: "true"
+          DATA_STORE_DB_TESTS: "true"
       - if: always()
         run: docker compose logs --no-color && docker compose down -v
 

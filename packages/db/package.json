@@ -21,6 +21,7 @@
     "@repo/connectors": "*"
   },
   "exports": {
+    "./data-store": "./src/data-store.ts",
     "./queued-steps": "./src/queued-steps.ts",
     "./jona-credits": "./src/jona-credits.ts",
     "./workflow-generations": "./src/workflow-generations.ts",
