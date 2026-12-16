@@ -50,6 +50,7 @@ export function useDraftAutosave({
         triggerId: trigger?.id,
         actions: actions.map((action) => ({
           appId: action.app?.id,
+          editor: action.editor,
           metadata: action.metadata,
         })),
       };

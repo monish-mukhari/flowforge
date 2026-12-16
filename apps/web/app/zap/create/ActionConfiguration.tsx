@@ -63,11 +63,13 @@ export function ActionConfiguration({
               }
               options={
                 action.app?.id === "http"
-                  ? ["GET", "POST", "PUT", "PATCH", "DELETE"].map((value) => ({
-                      value,
-                      label: value,
-                      description: `Send an HTTP ${value} request`,
-                    }))
+                  ? ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"].map(
+                      (value) => ({
+                        value,
+                        label: value,
+                        description: `Send an HTTP ${value} request`,
+                      }),
+                    )
                   : ACTION_CATALOG[action.app?.id || ""]?.map((event) => ({
                       ...event,
                       group: [
@@ -95,7 +97,9 @@ export function ActionConfiguration({
                   onChange({
                     ...metadata,
                     method: event,
-                    ...(event === "GET" ? { body: "" } : {}),
+                    ...(event === "GET" || event === "HEAD"
+                      ? { body: "" }
+                      : {}),
                   });
                 else if (ACTION_CATALOG[action.app?.id || ""])
                   onChange({
@@ -253,7 +257,7 @@ export function ActionConfiguration({
               <SelectField
                 label="Method"
                 value={metadata.method || "POST"}
-                options={["GET", "POST", "PUT", "PATCH", "DELETE"]}
+                options={["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"]}
                 onChange={(value) => onChange({ ...metadata, method: value })}
               />
             )}

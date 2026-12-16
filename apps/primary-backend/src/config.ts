@@ -1,3 +1,4 @@
+import { businessFamilies } from "@repo/connectors/providers/business/services";
 import { z } from "zod";
 
 const localSecret = "local-only-secret-change-before-production-32chars";
@@ -28,6 +29,40 @@ const schema = z.object({
   SLACK_CLIENT_SECRET: z.string().optional(),
   GOOGLE_CLIENT_ID: z.string().optional(),
   GOOGLE_CLIENT_SECRET: z.string().optional(),
+  MICROSOFT_CLIENT_ID: z.string().optional(),
+  MICROSOFT_CLIENT_SECRET: z.string().optional(),
+  AIRTABLE_CLIENT_ID: z.string().optional(),
+  AIRTABLE_CLIENT_SECRET: z.string().optional(),
+  ASANA_CLIENT_ID: z.string().optional(),
+  ASANA_CLIENT_SECRET: z.string().optional(),
+  CLICKUP_CLIENT_ID: z.string().optional(),
+  CLICKUP_CLIENT_SECRET: z.string().optional(),
+  GITLAB_CLIENT_ID: z.string().optional(),
+  GITLAB_CLIENT_SECRET: z.string().optional(),
+  DROPBOX_CLIENT_ID: z.string().optional(),
+  DROPBOX_CLIENT_SECRET: z.string().optional(),
+  CALENDLY_CLIENT_ID: z.string().optional(),
+  CALENDLY_CLIENT_SECRET: z.string().optional(),
+  STRIPE_CLIENT_ID: z.string().optional(),
+  STRIPE_CLIENT_SECRET: z.string().optional(),
+  HUBSPOT_CLIENT_ID: z.string().optional(),
+  HUBSPOT_CLIENT_SECRET: z.string().optional(),
+  WORDPRESS_CLIENT_ID: z.string().optional(),
+  WORDPRESS_CLIENT_SECRET: z.string().optional(),
+  JIRA_CLIENT_ID: z.string().optional(),
+  JIRA_CLIENT_SECRET: z.string().optional(),
+  MAILCHIMP_CLIENT_ID: z.string().optional(),
+  MAILCHIMP_CLIENT_SECRET: z.string().optional(),
+  RAZORPAY_CLIENT_ID: z.string().optional(),
+  RAZORPAY_CLIENT_SECRET: z.string().optional(),
+  WHATSAPP_CLIENT_ID: z.string().optional(),
+  WHATSAPP_CLIENT_SECRET: z.string().optional(),
+  SHOPIFY_CLIENT_ID: z.string().optional(),
+  SHOPIFY_CLIENT_SECRET: z.string().optional(),
+  TRELLO_CLIENT_ID: z.string().optional(),
+  TRELLO_CLIENT_SECRET: z.string().optional(),
+  SUPABASE_CLIENT_ID: z.string().optional(),
+  SUPABASE_CLIENT_SECRET: z.string().optional(),
   NOTION_CLIENT_ID: z.string().optional(),
   NOTION_CLIENT_SECRET: z.string().optional(),
   GITHUB_CLIENT_ID: z.string().optional(),
@@ -96,6 +131,17 @@ if (
 )
   throw new Error("Every CORS_ORIGINS entry must use HTTPS in production");
 for (const [provider, clientId, clientSecret] of [
+  ...businessFamilies
+    .filter((family) => family !== "woocommerce")
+    .map((family) => {
+      const prefix = family.toUpperCase() as Uppercase<typeof family>;
+      return [
+        family,
+        parsed.data[`${prefix}_CLIENT_ID`],
+        parsed.data[`${prefix}_CLIENT_SECRET`],
+      ] as const;
+    }),
+  ["Notion", parsed.data.NOTION_CLIENT_ID, parsed.data.NOTION_CLIENT_SECRET],
   ["Slack", parsed.data.SLACK_CLIENT_ID, parsed.data.SLACK_CLIENT_SECRET],
   ["Google", parsed.data.GOOGLE_CLIENT_ID, parsed.data.GOOGLE_CLIENT_SECRET],
   ["GitHub", parsed.data.GITHUB_CLIENT_ID, parsed.data.GITHUB_CLIENT_SECRET],

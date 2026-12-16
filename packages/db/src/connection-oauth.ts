@@ -5,6 +5,11 @@ import {
 } from "@repo/connectors/credentials";
 import type { AppConnection, Prisma } from "@prisma/client";
 import prisma from "./index";
+import {
+  isBusiness,
+  businessFamilies,
+} from "@repo/connectors/providers/business/services";
+import { grantRequest } from "@repo/connectors/providers/business/grants";
 import { notionOAuth } from "@repo/connectors/providers/notion/oauth";
 import {
   decryptConnectionCredentials,
@@ -67,6 +72,10 @@ function refreshRequest(
         `${connectorKey} OAuth refresh is not configured`,
         "OAUTH_NOT_CONFIGURED",
       );
+    if (isBusiness(connectorKey))
+      return grantRequest(connectorKey, client, {
+        refresh_token: refreshToken,
+      });
     return {
       url: oauthService(connectorKey)!.tokenUrl,
       headers: { "content-type": "application/x-www-form-urlencoded" },
@@ -118,6 +127,7 @@ export function isRevokedOAuthError(
 function oauthClientsFromEnvironment(): OAuthClients {
   const clients: OAuthClients = {};
   for (const family of [
+    ...businessFamilies,
     "google",
     "slack",
     "github",
@@ -239,6 +249,7 @@ export async function getConnectionAccessToken(input: {
       }
 
       const response = await fetchImpl(request.url, {
+        redirect: "error",
         signal: AbortSignal.timeout(10000),
         method: "POST",
         headers: request.headers,
@@ -318,6 +329,26 @@ export async function revokeProviderAccess(
   fetchImpl: typeof fetch = fetch,
 ) {
   const credentials = decryptConnectionCredentials(encryptedCredentials);
+  // Never send third-party credentials to Google's fallback revocation endpoint.
+  if (connectorKey === "openrouter") return;
+  if (isBusiness(connectorKey)) {
+    if (connectorKey === "dropbox" && credentials.accessToken) {
+      const response = await fetchImpl(
+        "https://api.dropboxapi.com/2/auth/token/revoke",
+        {
+          method: "POST",
+          headers: {
+            authorization: "Bearer " + String(credentials.accessToken),
+          },
+          redirect: "error",
+          signal: AbortSignal.timeout(10000),
+        },
+      );
+      if (!response.ok && response.status !== 401)
+        throw new Error("Dropbox rejected revocation.");
+    }
+    return;
+  }
   if (connectorKey === "notion") {
     // Old internal-token connections have no public OAuth grant to revoke.
     const token = String(credentials.accessToken ?? "");

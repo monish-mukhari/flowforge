@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { HostActionRuntime, ActionContext } from "../host-types";
 import { eventErrors } from "../shared/validation";
+import { processDocument } from "./documents";
 import { tools } from "./tools";
 
 function atPath(input: unknown, path: string): unknown {
@@ -94,7 +95,20 @@ function calculate(
       return op === "uuid"
         ? { uuid: randomUUID() }
         : { hash: createHash(op).update(text).digest("hex") };
+    case "documents":
+      return processDocument(op, text, v.pattern);
     case "text-tools": {
+      if (op === "length") return { count: Array.from(text).length };
+      if (op === "extract_links")
+        return listOutput(text.match(/https?:\/\/[^\s<>"']+/gi) ?? []);
+      if (op === "extract_numbers")
+        return listOutput(text.match(/[+-]?\d+(?:\.\d+)?/g) ?? []);
+      if (op === "extract_emails")
+        return listOutput(
+          text.match(
+            /[a-z0-9._%+-]{1,64}@[a-z0-9.-]{1,189}\.[a-z]{2,63}\b/gi,
+          ) ?? [],
+        );
       if (op === "join") {
         const delimiter = separator || "\n";
         if (delimiter.length * (items.length - 1) > 64000)
@@ -120,6 +134,27 @@ function calculate(
     }
     case "date-time": {
       const start = op === "now" ? Date.now() : Date.parse(date);
+      if (op === "zone") {
+        const parts = Object.fromEntries(
+          new Intl.DateTimeFormat("en-GB", {
+            timeZone: v.zone,
+            year: "numeric",
+            month: "2-digit",
+            day: "2-digit",
+            hour: "2-digit",
+            minute: "2-digit",
+            second: "2-digit",
+            hourCycle: "h23",
+          })
+            .formatToParts(start)
+            .map((p) => [p.type, p.value]),
+        );
+        return {
+          date: [parts.year, parts.month, parts.day].join("-"),
+          time: [parts.hour, parts.minute, parts.second].join(":"),
+          zone: v.zone,
+        };
+      }
       if (op === "difference") {
         const seconds = (Date.parse(end) - start) / 1000;
         return { seconds, hours: seconds / 3600, days: seconds / 86400 };
@@ -147,17 +182,21 @@ function calculate(
       };
     }
     case "math": {
+      if (op === "round")
+        return { result: Number(numeric(v.left).toFixed(Number(v.places))) };
       const a = numeric(v.left),
         b = numeric(v.right);
       return {
         result: numeric(
           op === "add"
             ? a + b
-            : op === "subtract"
-              ? a - b
-              : op === "multiply"
-                ? a * b
-                : a / b,
+            : op === "percentage"
+              ? numeric((a / 100) * b)
+              : op === "subtract"
+                ? a - b
+                : op === "multiply"
+                  ? a * b
+                  : a / b,
         ),
       };
     }
@@ -274,7 +313,7 @@ export const toolRuntimes: HostActionRuntime[] = tools.map((tool) => ({
         false,
       );
       if (errors.length) throw new Error(errors.join(" "));
-      const result = calculate(
+      const result = await calculate(
         tool.key,
         event.value,
         values,

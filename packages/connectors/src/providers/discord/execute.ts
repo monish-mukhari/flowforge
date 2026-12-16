@@ -4,6 +4,14 @@ import { discordDefinition } from "./definition";
 export const runtime = tokenRuntime(
   discordDefinition,
   async ({ token, op, fields: input, request }) => {
+    if (op === "channel") {
+      const data = await request({ url: token });
+      return {
+        channelId: data.channel_id,
+        name: data.name,
+        guildId: data.guild_id,
+      };
+    }
     const check = op === "test";
     let body: unknown;
     const url = token + (check ? "" : "?wait=true");

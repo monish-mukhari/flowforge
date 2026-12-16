@@ -74,6 +74,16 @@ const actions: ActionEvent[] = [
     ),
     scopes: [DRIVE_FILE],
   },
+  {
+    ...action(
+      "quota",
+      "Get storage quota",
+      "Read Drive storage usage and capacity.",
+      [],
+      true,
+    ),
+    scopes: [DRIVE_READ],
+  },
 ];
 const validation: ActionValidation = {
   field(item, value) {

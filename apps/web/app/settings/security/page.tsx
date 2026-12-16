@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { SecurityControls } from "../../../components/SecurityControls";
 import { PageHeader } from "../../../components/PageHeader";
 import { api, getErrorMessage } from "../../../lib/api";
 
@@ -141,6 +142,7 @@ export default function SecuritySettingsPage() {
           </button>
         </form>
       </section>
+      <SecurityControls />
     </main>
   );
 }

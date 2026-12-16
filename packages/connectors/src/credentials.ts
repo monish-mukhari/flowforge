@@ -5,12 +5,23 @@ import {
   sheetsScopes,
   driveScopes,
 } from "./providers/google/oauth";
+import { scopesFor } from "./providers/google/workspace/definition";
+import {
+  businessKeys,
+  businessServices,
+  type BusinessFamily,
+} from "./providers/business/services";
 import { notionOAuth } from "./providers/notion/oauth";
 
 export const oauthProviders = [
+  ...businessKeys,
+  "openrouter",
   "slack",
   "google-sheets",
   "google-drive",
+  "google-calendar",
+  "google-docs",
+  "google-forms",
   "gmail",
   "github",
   "linear",
@@ -21,6 +32,8 @@ export const oauthProviders = [
 ] as const;
 export type OAuthProvider = (typeof oauthProviders)[number];
 export type OAuthFamily =
+  | BusinessFamily
+  | "openrouter"
   | "google"
   | "slack"
   | "github"
@@ -38,6 +51,14 @@ export type OAuthService = {
 };
 
 const services: Readonly<Record<string, OAuthService>> = {
+  ...businessServices,
+  openrouter: {
+    family: "openrouter",
+    authorizationUrl: "https://openrouter.ai/auth",
+    tokenUrl: "https://openrouter.ai/api/v1/auth/keys",
+    testUrl: "https://openrouter.ai/api/v1/key",
+    scopes: () => [],
+  },
   notion: {
     family: "notion",
     authorizationUrl: notionOAuth.authorizationUrl,
@@ -45,6 +66,24 @@ const services: Readonly<Record<string, OAuthService>> = {
     testUrl: "https://api.notion.com/v1/users/me",
     // Notion configures capabilities on the public integration, not URL scopes.
     scopes: () => [],
+  },
+  "google-calendar": {
+    family: "google",
+    ...googleOAuth,
+    testUrl: googleOAuth.userInfoUrl,
+    scopes: () => ["openid", "email", ...scopesFor("google-calendar")],
+  },
+  "google-docs": {
+    family: "google",
+    ...googleOAuth,
+    testUrl: googleOAuth.userInfoUrl,
+    scopes: () => ["openid", "email", ...scopesFor("google-docs")],
+  },
+  "google-forms": {
+    family: "google",
+    ...googleOAuth,
+    testUrl: googleOAuth.userInfoUrl,
+    scopes: () => ["openid", "email", ...scopesFor("google-forms")],
   },
   "google-drive": {
     family: "google",

@@ -10,6 +10,7 @@ export async function executeDataStore(
   idempotencyKey: string,
   command: DataStoreCommand,
   db: PrismaClient = prisma,
+  expectedUpdatedAt?: string | null,
 ): Promise<Record<string, unknown>> {
   const { op, namespace, key } = command;
   if (
@@ -37,7 +38,23 @@ export async function executeDataStore(
     userId_workflowId_namespace_key: { userId, workflowId, namespace, key },
   };
   if (op === "get") {
+    if (command.sourceId) {
+      const grant = await db.storeGrant.findFirst({
+        where: {
+          readerId: workflowId,
+          sourceId: command.sourceId,
+          namespace,
+          source: { userId },
+          reader: { userId },
+        },
+        select: { sourceId: true },
+      });
+      if (!grant) throw new Error("Shared store access is not granted.");
+      where.userId_workflowId_namespace_key.workflowId = grant.sourceId;
+    }
     const entry = await db.dataStoreEntry.findUnique({ where });
+    if (entry?.expiresAt && entry.expiresAt <= new Date())
+      return { found: false, value: null };
     return { found: Boolean(entry), value: entry?.value ?? null };
   }
   const fingerprint = createHash("sha256")
@@ -65,7 +82,15 @@ export async function executeDataStore(
           throw new Error("Data Store retry inputs changed.");
         return receipt.result as Record<string, unknown>;
       }
+      await tx.dataStoreEntry.deleteMany({
+        where: { userId, workflowId, expiresAt: { lte: new Date() } },
+      });
       const entry = await tx.dataStoreEntry.findUnique({ where });
+      if (
+        expectedUpdatedAt !== undefined &&
+        (entry?.updatedAt.toISOString() ?? null) !== expectedUpdatedAt
+      )
+        throw new Error("Data Store entry changed.");
       let result: Record<string, unknown>;
       if (op === "delete") {
         await tx.dataStoreEntry.deleteMany({
@@ -91,10 +116,29 @@ export async function executeDataStore(
         }
         const json =
           value === null ? Prisma.JsonNull : (value as Prisma.InputJsonValue);
+        const expiresAt = command.ttlMinutes
+          ? new Date(Date.now() + command.ttlMinutes * 60000)
+          : command.expiresAt
+            ? new Date(command.expiresAt)
+            : op === "set"
+              ? null
+              : undefined;
+        if (
+          expiresAt &&
+          (!Number.isFinite(expiresAt.getTime()) || expiresAt <= new Date())
+        )
+          throw new Error("Invalid expiry.");
         await tx.dataStoreEntry.upsert({
           where,
-          create: { userId, workflowId, namespace, key, value: json },
-          update: { value: json },
+          create: {
+            userId,
+            workflowId,
+            namespace,
+            key,
+            value: json,
+            expiresAt,
+          },
+          update: { value: json, expiresAt },
         });
         result = { value };
       }

@@ -31,6 +31,10 @@ export const dataStoreRuntime: HostActionRuntime = {
       return ctx.dataStore({
         op,
         namespace: rendered.namespace!,
+        ...(rendered.sourceId ? { sourceId: rendered.sourceId } : {}),
+        ...(rendered.ttlMinutes
+          ? { ttlMinutes: Number(rendered.ttlMinutes) }
+          : {}),
         key: rendered.key!,
         ...(op === "set" ? { value: jsonValue(String(raw.value), ctx) } : {}),
         ...(op === "increment" ? { amount: Number(rendered.amount) } : {}),

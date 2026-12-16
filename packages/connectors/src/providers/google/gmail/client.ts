@@ -266,7 +266,7 @@ export class GmailClient {
           data: { ...item, event: config.event },
         }));
     const q =
-      `${config.search ? `(${config.search}) ` : ""}${config.event === "new_attachment" ? "has:attachment " : ""}${config.event === "new_starred_email" ? "is:starred " : ""}`.trim();
+      `${config.search ? `(${config.search}) ` : ""}${config.event === "new_attachment" ? "has:attachment " : config.event === "new_unread" ? "is:unread " : config.event === "new_important" ? "is:important " : ""}${config.event === "new_starred_email" ? "is:starred " : ""}`.trim();
     const listed = z
       .object({ messages: z.array(z.object({ id: z.string() })).default([]) })
       .parse(
@@ -541,11 +541,23 @@ export async function gmailDelta(
         }
         if (config.labelId && !message.labelIds.includes(config.labelId))
           return [];
+        if (
+          config.event === "new_unread" &&
+          !message.labelIds.includes("UNREAD")
+        )
+          return [];
+        if (
+          config.event === "new_important" &&
+          !message.labelIds.includes("IMPORTANT")
+        )
+          return [];
         const receivedAt = Number(message.internalDate);
         if (
           [
             "new_email",
             "new_email_matching_search",
+            "new_unread",
+            "new_important",
             "new_attachment",
             "new_conversation",
           ].includes(config.event) &&

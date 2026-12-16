@@ -159,3 +159,7 @@ Google connection/row append using the production OAuth applications. Wait for o
 force token expiry and repeat both actions to certify refresh behavior. Revoke both
 grants at the provider and confirm the connection becomes `REVOKED` after its next
 test or execution.
+
+## Workflow operations
+
+Review the [rollout checks](operations-and-builder.md#deployment-checks) and [connector configuration](connector-setup.md) before enabling new providers, alerts or history retention. Build and run with Node.js 24.

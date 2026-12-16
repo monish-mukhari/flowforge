@@ -1,3 +1,5 @@
+import { bindEndpoint } from "@repo/connectors/token-runtimes";
+import { requireSetup } from "./setup";
 import { Router } from "express";
 import { oauthService, type OAuthProvider } from "@repo/connectors/credentials";
 import { z } from "zod";
@@ -74,12 +76,15 @@ export function registerConnectionManagement(router: Router) {
       const input = isTokenApp(req.body?.connectorKey)
         ? tokenConnection.parse(req.body)
         : createSchema.parse(req.body);
+      requireSetup(input.connectorKey);
       const connection = await prisma.appConnection.create({
         data: {
           userId: req.userId!,
           connectorKey: input.connectorKey,
           name: input.name,
-          encryptedCredentials: encryptConnectionCredentials(input.credentials),
+          encryptedCredentials: encryptConnectionCredentials(
+            bindEndpoint(input.connectorKey, input.credentials),
+          ),
           ...(input.connectorKey === "ai"
             ? {
                 externalAccountName: input.credentials.provider,

@@ -1,3 +1,5 @@
+import { integrationRuntimeFor } from "@repo/connectors/runtime";
+import { isBusiness } from "@repo/connectors/providers/business/services";
 import { Router } from "express";
 import { z } from "zod";
 import type { Prisma } from "@prisma/client";
@@ -128,7 +130,11 @@ export function registerConnectionResources(router: Router) {
       if (
         connection.connectorKey !== "slack" &&
         connection.connectorKey !== "google-sheets" &&
-        connection.connectorKey !== "gmail"
+        connection.connectorKey !== "gmail" &&
+        !(
+          isBusiness(connection.connectorKey) &&
+          integrationRuntimeFor(connection.connectorKey)?.options
+        )
       )
         throw new HttpError(
           400,
@@ -139,7 +145,8 @@ export function registerConnectionResources(router: Router) {
       try {
         accessToken = await getConnectionAccessToken({
           connectionId,
-          connectorKey: connection.connectorKey,
+          connectorKey:
+            connection.connectorKey as import("@repo/connectors/credentials").OAuthProvider,
         });
       } catch (error) {
         if (error instanceof ConnectionTokenError)

@@ -16,6 +16,7 @@ import type { AppConnection, AppOption } from "../../lib/types";
 function ConnectionsPageContent() {
   const searchParams = useSearchParams();
   const [connections, setConnections] = useState<AppConnection[]>([]);
+  const [search, setSearch] = useState("");
   const [catalog, setCatalog] = useState<AppOption[]>([]);
   const [mode, setMode] = useState<"email" | "http" | TokenApp | null>(null);
   const [oauthMode, setOauthMode] = useState<OAuthProvider | null>(null);
@@ -162,8 +163,19 @@ function ConnectionsPageContent() {
           </Notice>
         )}
 
-        <section className="mt-7 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <input
+          type="search"
+          aria-label="Search apps"
+          placeholder="Search apps"
+          className="mt-6 w-full rounded border border-border-strong bg-surface px-3 py-2 text-sm sm:max-w-sm"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+        />
+        <section className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {catalog
+            .filter((item) =>
+              item.name.toLowerCase().includes(search.trim().toLowerCase()),
+            )
             .filter(
               (item) =>
                 item.authType === "TOKEN" ||
@@ -187,35 +199,46 @@ function ConnectionsPageContent() {
                 <p className="mt-1 min-h-10 text-xs text-secondary">
                   {connector.description}
                 </p>
-                <button
-                  type="button"
-                  disabled={busy === connector.id}
-                  onClick={() =>
-                    connector.oauthProvider
-                      ? connector.oauthConfigured
-                        ? void connectOAuth(connector.id as OAuthProvider)
-                        : setOauthMode(connector.id as OAuthProvider)
-                      : chooseManual(connector.id)
-                  }
-                  className="button button-primary mt-4 w-full disabled:opacity-50"
-                >
-                  {connector.oauthProvider
-                    ? connector.oauthConfigured
-                      ? `Connect ${connector.name}`
-                      : `Set up ${connector.name}`
-                    : connector.authType === "TOKEN"
-                      ? `Connect ${connector.name}`
-                      : `Add ${connector.name}`}
-                </button>
-                {connector.oauthProvider && connector.oauthConfigured && (
+                {connector.setupIssue ? (
+                  <p className="mt-4 text-sm text-secondary">
+                    {connector.setupIssue}
+                  </p>
+                ) : (
                   <button
                     type="button"
-                    onClick={() => setOauthMode(connector.id as OAuthProvider)}
-                    className="mt-2 w-full text-xs font-medium text-accent-ink hover:underline"
+                    disabled={busy === connector.id}
+                    onClick={() =>
+                      connector.oauthProvider
+                        ? connector.oauthConfigured
+                          ? void connectOAuth(connector.id as OAuthProvider)
+                          : setOauthMode(connector.id as OAuthProvider)
+                        : chooseManual(connector.id)
+                    }
+                    className="button button-primary mt-4 w-full disabled:opacity-50"
                   >
-                    Use my own OAuth app
+                    {connector.oauthProvider
+                      ? connector.oauthConfigured
+                        ? `Connect ${connector.name}`
+                        : `Set up ${connector.name}`
+                      : connector.authType === "TOKEN"
+                        ? `Connect ${connector.name}`
+                        : `Add ${connector.name}`}
                   </button>
                 )}
+                {connector.oauthProvider &&
+                  connector.oauthProvider !== "openrouter" &&
+                  connector.oauthProvider !== "woocommerce" &&
+                  connector.oauthConfigured && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setOauthMode(connector.id as OAuthProvider)
+                      }
+                      className="mt-2 w-full text-xs font-medium text-accent-ink hover:underline"
+                    >
+                      Use my own OAuth app
+                    </button>
+                  )}
               </div>
             ))}
         </section>
@@ -419,7 +442,10 @@ function OAuthConnection({
         Create an OAuth app in your{" "}
         {provider === "gmail" ||
         provider === "google-sheets" ||
-        provider === "google-drive"
+        provider === "google-drive" ||
+        provider === "google-calendar" ||
+        provider === "google-docs" ||
+        provider === "google-forms"
           ? "Google Cloud"
           : name}{" "}
         account, add the callback URL below, then paste its credentials. They

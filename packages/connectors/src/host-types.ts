@@ -43,6 +43,9 @@ export type WalletContext = ActionContext & {
 };
 export type DataStoreCommand = {
   op: "get" | "set" | "delete" | "increment";
+  sourceId?: string;
+  ttlMinutes?: number;
+  expiresAt?: string | null;
   namespace: string;
   key: string;
   value?: unknown;

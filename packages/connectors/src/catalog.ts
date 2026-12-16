@@ -1,3 +1,5 @@
+import { flow } from "./builtins/flow";
+export { flowPaths, skippedSteps } from "./builtins/flow";
 import { builtinDefinitions } from "./builtins/definitions";
 import { tools } from "./builtins/tools";
 import { dataTools } from "./builtins/data-tools";
@@ -10,6 +12,8 @@ import { solanaDefinition } from "./providers/solana/definition";
 import { httpDefinition } from "./providers/http/definition";
 import { slackDefinition } from "./providers/slack/definition";
 import { sheetsDefinition } from "./providers/google/sheets/definition";
+import { businessDefinitions } from "./providers/business/definition";
+import { workspaceDefinitions } from "./providers/google/workspace/definition";
 import { driveDefinition } from "./providers/google/drive/definition";
 import { z } from "zod";
 import type { ConnectorDefinition } from "./types";
@@ -33,7 +37,10 @@ export const connectorDefinitions: ConnectorDefinition[] = [
   slackDefinition,
   sheetsDefinition,
   driveDefinition,
+  ...workspaceDefinitions,
+  ...businessDefinitions,
   ...builtinDefinitions,
+  flow,
   ...tools,
   ...dataTools,
   dataStoreDefinition,

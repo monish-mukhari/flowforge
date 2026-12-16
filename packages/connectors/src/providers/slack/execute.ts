@@ -7,6 +7,12 @@ export async function executeSlackAction(
   metadata: Record<string, string>,
   idempotencyKey: string,
 ) {
+  if (metadata.event === "workspace") {
+    const data = z
+      .object({ team: z.string(), team_id: z.string(), user_id: z.string() })
+      .parse(await api.request("auth.test", "POST", {}));
+    return data;
+  }
   const channel = identifier(metadata.channel!);
   const event = metadata.event || "send_message";
   if (event === "send_message" || event === "reply_thread")

@@ -16,3 +16,38 @@ describe("template configuration in the builder", () => {
     expect(metadata.limit).toBe("10");
   });
 });
+
+import { starterTemplates } from "./templates";
+import { flowPaths } from "@repo/connectors/catalog";
+import { restoreTemplate, changedSteps } from "./version-history";
+it("checks starter paths and restores ordered draft fields without altering versions", () => {
+  for (const template of starterTemplates)
+    expect(() =>
+      flowPaths(
+        template.actions.map((a) => ({ actionType: a.id, input: a.metadata })),
+      ),
+    ).not.toThrow();
+  const before = {
+    id: "example",
+    version: 1,
+    publishedAt: "2026-01-01",
+    definition: {
+      name: "Test",
+      trigger: { availableTriggerId: "webhook", triggerMetadata: {} },
+      actions: [
+        {
+          availableActionId: "email",
+          connectorVersion: 1,
+          sortingOrder: 0,
+          actionMetadata: { body: "Hello" },
+        },
+      ],
+    },
+  };
+  const after = {
+    ...before,
+    definition: { ...before.definition, actions: [] },
+  };
+  expect(changedSteps(after, before)).toEqual(["Action 1 removed (email)"]);
+  expect(restoreTemplate(before).actions[0]?.metadata.body).toBe("Hello");
+});

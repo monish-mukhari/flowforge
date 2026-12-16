@@ -1,5 +1,7 @@
 # Workflow guide
 
+See [Workflow routing and recovery](flow-control.md) for conditional steps, waits, manual execution, recovery and Data Store management.
+
 This guide covers workflow configuration, provider connections, testing, and execution behavior. For local setup, see the [project README](../README.md). For provider approval and production configuration, see the [production runbook](production-runbook.md).
 
 ## Visual run monitoring

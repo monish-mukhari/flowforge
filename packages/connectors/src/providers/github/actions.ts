@@ -28,4 +28,11 @@ export const GITHUB_ACTIONS = [
     issue,
     message,
   ]),
+  action(
+    "repositories",
+    "List repositories",
+    "Read the first 30 accessible repositories.",
+    [],
+    true,
+  ),
 ];

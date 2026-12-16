@@ -8,6 +8,29 @@ describe("OAuth connection lifecycle", () => {
       "test-connection-encryption-key-32-characters";
   });
 
+  it.each([
+    "outlook",
+    "asana",
+    "dropbox",
+    "stripe",
+    "jira",
+    "whatsapp",
+  ] as const)(
+    "keeps %s grants away from unrelated revocation endpoints",
+    async (key) => {
+      const fetcher = vi.fn().mockResolvedValue(new Response(null));
+      await revokeProviderAccess(
+        key,
+        encryptConnectionCredentials({ accessToken: "fixture" }),
+        fetcher,
+      );
+      if (key === "dropbox")
+        expect(fetcher.mock.calls[0]![0]).toBe(
+          "https://api.dropboxapi.com/2/auth/token/revoke",
+        );
+      else expect(fetcher).not.toHaveBeenCalled();
+    },
+  );
   it("recognizes provider responses that require reconnection", () => {
     expect(isRevokedOAuthError("slack", 200, { error: "token_revoked" })).toBe(
       true,
@@ -137,19 +160,23 @@ describe("OAuth connection lifecycle", () => {
         );
     },
   );
-  it.each(["google-sheets", "gmail", "google-drive"] as const)(
-    "revokes %s with the refresh token",
-    async (provider) => {
-      const fetchImpl = vi.fn().mockResolvedValue(new Response(null));
-      const credentials = encryptConnectionCredentials({
-        accessToken: "google-access",
-        refreshToken: "google-refresh",
-      });
+  it.each([
+    "google-sheets",
+    "gmail",
+    "google-drive",
+    "google-calendar",
+    "google-docs",
+    "google-forms",
+  ] as const)("revokes %s with the refresh token", async (provider) => {
+    const fetchImpl = vi.fn().mockResolvedValue(new Response(null));
+    const credentials = encryptConnectionCredentials({
+      accessToken: "google-access",
+      refreshToken: "google-refresh",
+    });
 
-      await revokeProviderAccess(provider, credentials, fetchImpl);
+    await revokeProviderAccess(provider, credentials, fetchImpl);
 
-      const [, request] = fetchImpl.mock.calls[0] as [string, RequestInit];
-      expect(String(request.body)).toContain("token=google-refresh");
-    },
-  );
+    const [, request] = fetchImpl.mock.calls[0] as [string, RequestInit];
+    expect(String(request.body)).toContain("token=google-refresh");
+  });
 });

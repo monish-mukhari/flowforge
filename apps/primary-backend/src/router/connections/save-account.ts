@@ -8,14 +8,22 @@ import type { OAuthClient } from "./oauth-client";
 import type { exchangeGoogle, exchangeSlack } from "./oauth-exchange";
 import type { exchangeApp } from "./oauth-app-exchange";
 import type { exchangeTelegram } from "./oauth-telegram";
+import type { exchangeBusiness } from "./oauth-business";
 import type { exchangeNotion } from "./oauth-notion";
 
+import type { exchangeOpenRouter } from "./oauth-openrouter";
+import type { exchangeTrello } from "./oauth-trello";
+import type { exchangeShopify } from "./oauth-stores";
 type Exchange = Awaited<
   ReturnType<
+    | typeof exchangeShopify
+    | typeof exchangeTrello
     | typeof exchangeGoogle
     | typeof exchangeSlack
     | typeof exchangeApp
     | typeof exchangeTelegram
+    | typeof exchangeOpenRouter
+    | typeof exchangeBusiness
     | typeof exchangeNotion
   >
 >;

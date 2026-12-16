@@ -171,4 +171,13 @@ export const GMAIL_ACTIONS: ActionEvent[] = [
     scopes: gmailWrite,
     effect: "Searches real mail and sends a real email if no match is found.",
   },
+  {
+    value: "profile",
+    label: "Get mailbox profile",
+    description: "Read the connected mailbox address and counts.",
+    fields: [],
+    scopes: ["https://www.googleapis.com/auth/gmail.readonly"],
+    effect: "Reads mailbox information.",
+    readOnly: true,
+  },
 ];

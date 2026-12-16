@@ -1,3 +1,4 @@
+import { callChildren } from "./child-workflows";
 import prisma from "@repo/db/client";
 import { dispatchAction, metadataSchema } from "./dispatch-action";
 import { executeConnectorAction } from "./connector-executors";
@@ -42,10 +43,32 @@ export async function executeStep(step: ClaimedStep, signal: AbortSignal) {
   const previous = await prisma.zapRunStep.findMany({
     where: { zapRunId: step.zapRunId, status: "SUCCEEDED" },
     orderBy: { sortingOrder: "asc" },
-    select: { sortingOrder: true, output: true },
+    select: {
+      sortingOrder: true,
+      sourceOrder: true,
+      loopOrder: true,
+      iteration: true,
+      output: true,
+    },
   });
+  const visible = previous.filter(
+    (s) =>
+      step.loopOrder === null ||
+      s.loopOrder !== step.loopOrder ||
+      s.iteration === step.iteration,
+  );
+  const loop =
+    step.loopOrder === null
+      ? undefined
+      : (previous.find((s) => s.sortingOrder === step.loopOrder)?.output as
+          | { items: unknown[] }
+          | undefined);
+  if (step.loopOrder !== null && !loop) throw new Error("Missing loop input.");
   const runMetadata = {
     ...metadataSchema.parse(step.zapRun.metadata),
+    ...(loop
+      ? { item: loop.items[step.iteration!], itemIndex: step.iteration }
+      : {}),
     steps: {
       ...(step.zapRun.isTest
         ? ((
@@ -55,16 +78,36 @@ export async function executeStep(step: ClaimedStep, signal: AbortSignal) {
           )?.steps ?? {})
         : {}),
       ...Object.fromEntries(
-        previous.map((item) => [item.sortingOrder, item.output ?? {}]),
+        visible.map((item) => [
+          item.sourceOrder ?? item.sortingOrder,
+          item.output ?? {},
+        ]),
       ),
     },
     last:
-      previous.at(-1)?.output ??
+      visible.at(-1)?.output ??
       (step.zapRun.isTest
         ? ((step.zapRun.testContext as { last?: unknown } | null)?.last ?? {})
         : {}),
   };
-  return dispatchAction(
+  if (
+    step.actionType === "flow-control" &&
+    actionMetadata.event === "catch" &&
+    !step.zapRun.isTest
+  ) {
+    const previousStep = await prisma.zapRunStep.findFirst({
+      where: {
+        zapRunId: step.zapRunId,
+        sortingOrder: { lt: step.sortingOrder },
+      },
+      orderBy: { sortingOrder: "desc" },
+      select: { status: true },
+    });
+    Object.assign(runMetadata, {
+      previousFailed: previousStep?.status === "FAILED",
+    });
+  }
+  const output = await dispatchAction(
     {
       actionType: step.actionType,
       connectorVersion: step.connectorVersion,
@@ -78,4 +121,11 @@ export async function executeStep(step: ClaimedStep, signal: AbortSignal) {
     },
     executeConnectorAction,
   );
+  if (
+    step.actionType === "flow-control" &&
+    actionMetadata.event === "invoke" &&
+    !step.zapRun.isTest
+  )
+    return callChildren(step, output);
+  return output;
 }

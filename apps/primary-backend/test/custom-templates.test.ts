@@ -106,6 +106,18 @@ beforeEach(() => {
 });
 
 describe("custom template snapshots", () => {
+  it("preserves disabled actions without copying private editor notes", () => {
+    const original = source();
+    const snapshot = templateDefinition({
+      ...original,
+      actions: original.actions.map((action) => ({
+        ...action,
+        editor: { disabled: true, note: "private note" },
+      })),
+    });
+    expect(snapshot.actions[0]).toMatchObject({ disabled: true });
+    expect(JSON.stringify(snapshot)).not.toContain("private note");
+  });
   it("keeps step order and field mappings without copying connections or secrets", () => {
     const original = source();
     const snapshot = templateDefinition(original);

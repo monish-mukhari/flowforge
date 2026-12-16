@@ -1,3 +1,6 @@
+import type { OAuthProvider } from "@repo/connectors/credentials";
+import { exchangeTrello } from "./oauth-trello";
+import { exchangeShopify } from "./oauth-stores";
 import { Router } from "express";
 import { saveAccount } from "./save-account";
 import prisma from "@repo/db/client";
@@ -10,14 +13,56 @@ import { type OAuthClient, hashState, configuredClient } from "./oauth-client";
 import { exchangeSlack, exchangeGoogle } from "./oauth-exchange";
 import { exchangeApp } from "./oauth-app-exchange";
 import { exchangeTelegram } from "./oauth-telegram";
+import { exchangeOpenRouter } from "./oauth-openrouter";
+import { exchangeBusiness } from "./oauth-business";
+import { isBusiness } from "@repo/connectors/providers/business/services";
 import { exchangeNotion } from "./oauth-notion";
+
+async function exchangeCode(
+  provider: OAuthProvider,
+  code: string,
+  verifier: string,
+  client: OAuthClient,
+  params: Record<string, unknown>,
+) {
+  switch (provider) {
+    case "trello":
+      return exchangeTrello(params, client, verifier);
+    case "shopify":
+      return exchangeShopify(params, client);
+    case "slack":
+      return exchangeSlack(code, client);
+    case "notion":
+      return exchangeNotion(code, client);
+    case "telegram":
+      return exchangeTelegram(code, verifier, client);
+    case "gmail":
+    case "google-sheets":
+    case "google-drive":
+    case "google-calendar":
+    case "google-docs":
+    case "google-forms":
+      return exchangeGoogle(code, verifier, client, provider);
+    case "woocommerce":
+    case "openrouter":
+      throw new Error("Provider requires a separate authorization flow.");
+    default:
+      if (isBusiness(provider))
+        return exchangeBusiness(provider, code, verifier, client);
+      return exchangeApp(provider, code, verifier, client);
+  }
+}
 
 export function registerOAuthCallback(router: Router) {
   router.get(
     "/oauth/:provider/callback",
     asyncRoute(async (req, res) => {
       const { provider } = providerSchema.parse(req.params);
-      const query = callbackSchema.parse(req.query);
+      const query = callbackSchema.parse(
+        provider === "trello"
+          ? { ...req.query, code: req.query.oauth_verifier }
+          : req.query,
+      );
       const state = await prisma.oAuthState.findUnique({
         where: { tokenHash: hashState(query.state) },
       });
@@ -67,35 +112,29 @@ export function registerOAuthCallback(router: Router) {
               state.encryptedClientCredentials,
             ) as OAuthClient)
           : undefined;
+        if (provider === "openrouter") {
+          const grant = await exchangeOpenRouter(
+            query.code,
+            state.codeVerifier ?? "",
+          );
+          const connection = await saveAccount(
+            state,
+            provider,
+            grant,
+            undefined,
+          );
+          return finish(connection.id);
+        }
         const oauthClient = customClient ?? configuredClient(provider);
         if (!oauthClient)
           throw new Error("OAuth client credentials are no longer available");
-        const exchanged =
-          provider === "slack"
-            ? await exchangeSlack(query.code, oauthClient)
-            : provider === "gmail" ||
-                provider === "google-sheets" ||
-                provider === "google-drive"
-              ? await exchangeGoogle(
-                  query.code,
-                  state.codeVerifier ?? "",
-                  oauthClient,
-                  provider,
-                )
-              : provider === "notion"
-                ? await exchangeNotion(query.code, oauthClient)
-                : provider === "telegram"
-                  ? await exchangeTelegram(
-                      query.code,
-                      state.codeVerifier ?? "",
-                      oauthClient,
-                    )
-                  : await exchangeApp(
-                      provider,
-                      query.code,
-                      state.codeVerifier ?? "",
-                      oauthClient,
-                    );
+        const exchanged = await exchangeCode(
+          provider,
+          query.code,
+          state.codeVerifier ?? "",
+          oauthClient,
+          req.query,
+        );
         const connection = await saveAccount(
           state,
           provider,

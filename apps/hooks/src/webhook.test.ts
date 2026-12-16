@@ -2,6 +2,7 @@ import { createHmac } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import request from "supertest";
 const db = vi.hoisted(() => ({
+  zapRunStep: { findFirst: vi.fn() },
   zap: { findFirst: vi.fn() },
   workflowVersion: { findUnique: vi.fn() },
   zapRun: { create: vi.fn(), findUnique: vi.fn() },
@@ -199,4 +200,40 @@ describe("real webhook request semantics", () => {
       ).status,
     ).toBe(202);
   });
+});
+
+it("returns only the explicit response step output for a single webhook", async () => {
+  db.workflowVersion.findUnique.mockResolvedValueOnce({
+    id: "version-1",
+    definition: {
+      trigger: {
+        availableTriggerId: "webhook",
+        triggerMetadata: { event: "catch_hook" },
+      },
+      actions: [
+        {
+          availableActionId: "flow-control",
+          actionMetadata: { event: "respond", payload: "{}" },
+          sortingOrder: 0,
+        },
+      ],
+    },
+  });
+  db.zapRunStep.findFirst.mockResolvedValueOnce({
+    output: { value: { accepted: true } },
+  });
+  const response = await request(app)
+    .post("/hooks/catch/" + id + "/" + token)
+    .send({ name: "fixture" });
+  expect(response.status).toBe(200);
+  expect(response.body).toEqual({ accepted: true });
+  expect(db.zapRunStep.findFirst).toHaveBeenCalledWith(
+    expect.objectContaining({
+      where: expect.objectContaining({
+        status: "SUCCEEDED",
+        actionType: "flow-control",
+        zapRunId: expect.any(String),
+      }),
+    }),
+  );
 });

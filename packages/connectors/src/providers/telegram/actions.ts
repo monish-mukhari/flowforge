@@ -19,4 +19,11 @@ export const TELEGRAM_ACTIONS = [
     [chat],
     true,
   ),
+  action(
+    "member_count",
+    "Count chat members",
+    "Read the number of members in the selected chat.",
+    [chat],
+    true,
+  ),
 ];

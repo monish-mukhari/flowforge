@@ -18,15 +18,8 @@ export function callbackUrl(provider: string) {
 export function configuredClient(provider: string): OAuthClient | undefined {
   const family = oauthService(provider)?.family;
   if (!family) return undefined;
-  const prefix = family.toUpperCase() as
-    | "SLACK"
-    | "GOOGLE"
-    | "GITHUB"
-    | "LINEAR"
-    | "TODOIST"
-    | "DISCORD"
-    | "TELEGRAM"
-    | "NOTION";
+  if (family === "woocommerce" || family === "openrouter") return undefined;
+  const prefix = family.toUpperCase() as Uppercase<typeof family>;
   const clientId = config[`${prefix}_CLIENT_ID`];
   const clientSecret = config[`${prefix}_CLIENT_SECRET`];
   if (family === "telegram" && !config.TELEGRAM_BOT_TOKEN) return undefined;

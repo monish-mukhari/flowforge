@@ -1,4 +1,5 @@
 import express from "express";
+import { publicApi } from "./router/accounts/security";
 import { zapRouter } from "./router/zap";
 import { userRouter } from "./router/user";
 import cors from "cors";
@@ -88,6 +89,7 @@ app.use(
   userRouter,
 );
 
+app.use("/api/v1/public", publicApi);
 app.use("/api/v1/zap", zapRouter);
 app.use("/api/v1/templates", templatesRouter);
 app.use("/api/v1/workflow-generations", workflowGenerationsRouter);

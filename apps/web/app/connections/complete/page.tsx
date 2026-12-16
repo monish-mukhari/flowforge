@@ -6,7 +6,7 @@ import { Brand } from "../../../components/Brand";
 function Complete() {
   const params = useSearchParams();
   const pending = params.get("pending") === "true";
-  const success = params.get("success") === "true";
+  const success = ["true", "1"].includes(params.get("success") ?? "");
   useEffect(() => {
     if (!success) return;
     const timer = setTimeout(() => window.close(), 1200);

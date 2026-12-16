@@ -1,3 +1,4 @@
+import { restoreTemplate, type Version } from "../../../lib/version-history";
 import { api } from "../../../lib/api";
 import type { AppConnection, AppOption, Zap } from "../../../lib/types";
 import { starterTemplates, builderMetadata } from "../../../lib/templates";
@@ -5,6 +6,7 @@ import { starterTemplates, builderMetadata } from "../../../lib/templates";
 export async function loadEditor(
   editId: string | null,
   templateId: string | null,
+  restore?: string | null,
 ) {
   const [
     triggerResponse,
@@ -22,7 +24,22 @@ export async function loadEditor(
   const triggers: AppOption[] = triggerResponse.data.availableTriggers;
   const availableActions: AppOption[] = actionResponse.data.availableActions;
   const workflow = workflowResponse?.data.zap as Zap | undefined;
-  const template = starterTemplates.find((item) => item.id === templateId);
+  let template = starterTemplates.find((item) => item.id === templateId);
+  if (restore && !editId) {
+    const [workflowId, id] = restore.split("/");
+    if (
+      !workflowId ||
+      !id ||
+      ![workflowId, id].every((value) => /^[a-f0-9-]{36}$/i.test(value))
+    )
+      throw new Error("Invalid workflow version.");
+    const response = await api.get<{ versions: Version[] }>(
+      "/api/v1/zap/" + workflowId + "/versions",
+    );
+    const source = response.data.versions.find((v) => v.id === id);
+    if (!source) throw new Error("Version unavailable.");
+    template = restoreTemplate(source);
+  }
   const templateTrigger =
     template && triggers.find((item) => item.id === template.trigger);
   const initial = workflow
@@ -44,6 +61,7 @@ export async function loadEditor(
           .map((action, index) => ({
             key: index + 1,
             app: action.type,
+            editor: action.editor,
             metadata: builderMetadata(action.metadata ?? {}),
           })),
         dirty: false,

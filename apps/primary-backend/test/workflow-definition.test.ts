@@ -20,6 +20,29 @@ describe("workflow definitions", () => {
     ],
   };
 
+  it("keeps disabled positions without publishing their configuration", () => {
+    const disabled = {
+      actionId: "email",
+      editor: { disabled: true },
+      metadata: { body: "private" },
+      sortingOrder: 0,
+    };
+    const snapshot = createDefinitionSnapshot({
+      ...configuredWorkflow,
+      actions: [disabled],
+    });
+    expect(snapshot.actions[0]).toMatchObject({
+      availableActionId: "flow-control",
+      actionMetadata: { event: "disabled" },
+    });
+    expect(() =>
+      createDefinitionSnapshot({
+        ...configuredWorkflow,
+        actions: [{ ...disabled, actionId: "flow-control" }],
+      }),
+    ).toThrow("cannot be disabled");
+  });
+
   it("only allows fully configured workflows to be activated", () => {
     expect(workflowActivationReadiness(configuredWorkflow)).toEqual({
       ready: true,

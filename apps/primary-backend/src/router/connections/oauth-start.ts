@@ -1,3 +1,9 @@
+import { requireSetup } from "./setup";
+import { openRouterAuthorization } from "./oauth-openrouter";
+import { businessAuthorization } from "./oauth-business";
+import { isBusiness } from "@repo/connectors/providers/business/services";
+import { trelloStart } from "./oauth-trello";
+import { storeAuthorization } from "./oauth-stores";
 import { oauthService } from "@repo/connectors/credentials";
 import { createHash, randomBytes } from "node:crypto";
 import { Router } from "express";
@@ -20,6 +26,7 @@ export function registerOAuthStart(router: Router) {
     authMiddleware,
     asyncRoute(async (req, res) => {
       const { provider } = providerSchema.parse(req.params);
+      requireSetup(provider);
       const suppliedClient = oauthStartSchema.parse(req.body);
       let reconnectConnection;
       if (suppliedClient.reconnectConnectionId) {
@@ -72,14 +79,27 @@ export function registerOAuthStart(router: Router) {
             }
           : savedClient;
       const oauthClient = customClient ?? configuredClient(provider);
-      if (!oauthClient)
+      if (
+        (provider === "openrouter" || provider === "woocommerce") &&
+        customClient
+      )
+        throw new HttpError(
+          400,
+          "CLIENT_NOT_USED",
+          "This provider does not use custom OAuth clients.",
+        );
+      if (
+        !oauthClient &&
+        provider !== "openrouter" &&
+        provider !== "woocommerce"
+      )
         throw new HttpError(
           503,
           "OAUTH_NOT_CONFIGURED",
           `${definition.name} sign-in is not available yet. Ask your FlowForge administrator to enable it.`,
         );
       const state = randomBytes(32).toString("base64url");
-      if (provider === "telegram" && !oauthClient.botToken)
+      if (provider === "telegram" && !oauthClient?.botToken)
         throw new HttpError(
           503,
           "OAUTH_NOT_CONFIGURED",
@@ -89,6 +109,10 @@ export function registerOAuthStart(router: Router) {
       await prisma.oAuthState.deleteMany({
         where: { expiresAt: { lte: new Date() } },
       });
+      const trello =
+        provider === "trello" && oauthClient
+          ? await trelloStart(oauthClient, state)
+          : null;
       const flow = await prisma.oAuthState.create({
         data: {
           userId: req.userId!,
@@ -96,20 +120,46 @@ export function registerOAuthStart(router: Router) {
           tokenHash: hashState(state),
           popup: suppliedClient.popup,
           reconnectConnectionId: suppliedClient.reconnectConnectionId,
-          codeVerifier:
-            provider !== "slack" && provider !== "notion" ? verifier : null,
+          codeVerifier: trello
+            ? trello.verifier
+            : provider !== "slack" && provider !== "notion"
+              ? verifier
+              : null,
           encryptedClientCredentials: customClient
             ? encryptConnectionCredentials(customClient)
             : null,
           expiresAt: new Date(Date.now() + 10 * 60_000),
         },
       });
+      if (trello)
+        return res.json({ authorizationUrl: trello.url, flowId: flow.id });
+      if (provider === "shopify" || provider === "woocommerce")
+        return res.json({
+          authorizationUrl: storeAuthorization(
+            provider,
+            state,
+            suppliedClient.popup,
+            oauthClient,
+          ),
+          flowId: flow.id,
+        });
       const service = oauthService(provider)!;
       const scopes = service.scopes(
         suppliedClient.requiredScopes,
         z.array(z.string()).catch([]).parse(reconnectConnection?.scopes),
       );
       const authorizationUrl = new URL(service.authorizationUrl);
+      if (provider === "openrouter") {
+        authorizationUrl.search = openRouterAuthorization(
+          state,
+          verifier,
+        ).toString();
+        return res.json({
+          authorizationUrl: authorizationUrl.href,
+          flowId: flow.id,
+        });
+      }
+      if (!oauthClient) throw new Error("Missing OAuth client.");
       if (provider === "slack") {
         authorizationUrl.search = new URLSearchParams({
           client_id: oauthClient.clientId,
@@ -158,6 +208,8 @@ export function registerOAuthStart(router: Router) {
             .digest("base64url"),
         }).toString();
       }
+      if (isBusiness(provider))
+        businessAuthorization(provider, authorizationUrl);
       if (provider === "telegram")
         authorizationUrl.searchParams.set("nonce", hashState(verifier));
       res.json({

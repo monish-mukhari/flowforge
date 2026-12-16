@@ -1,5 +1,7 @@
+import { deferParent } from "./child-workflows";
+import { expandLoop } from "./expand-loop";
 import type { Logger } from "pino";
-import { actionEvent } from "@repo/connectors/catalog";
+import { actionEvent, skippedSteps } from "@repo/connectors/catalog";
 import prisma from "@repo/db/client";
 import type { Prisma } from "@prisma/client";
 import { AIActionError } from "@repo/ai/client";
@@ -51,20 +53,79 @@ export async function completeStep(
         completedAt: now,
       },
     });
-    const next = await tx.zapRunStep.findUnique({
+    const control = step.actionType === "flow-control" && !step.zapRun.isTest;
+    const event = control ? (step.input as { event: string }).event : undefined;
+    if (event === "invoke" && output.waitingForChildren === true)
+      return deferParent(tx, step, now);
+    if (event === "each") await expandLoop(tx, step, Number(output.count), now);
+    if (
+      event === "catch" ||
+      event === "filter" ||
+      event === "if" ||
+      event === "switch"
+    ) {
+      const steps = await tx.zapRunStep.findMany({
+        where: { zapRunId: step.zapRunId },
+        orderBy: { sortingOrder: "asc" },
+        select: { actionType: true, input: true, sortingOrder: true },
+      });
+      const skip = skippedSteps(
+        steps,
+        steps.findIndex((s) => s.sortingOrder === step.sortingOrder),
+        output,
+      );
+      if (skip.length)
+        await tx.zapRunStep.updateMany({
+          where: {
+            zapRunId: step.zapRunId,
+            sortingOrder: { in: skip.map((i) => steps[i]!.sortingOrder) },
+            status: "PENDING",
+          },
+          data: { status: "SKIPPED", completedAt: now },
+        });
+    }
+    const next = await tx.zapRunStep.findFirst({
       where: {
-        zapRunId_sortingOrder: {
-          zapRunId: step.zapRunId,
-          sortingOrder: step.sortingOrder + 1,
-        },
+        zapRunId: step.zapRunId,
+        sortingOrder: { gt: step.sortingOrder },
+        status: "PENDING",
       },
-      select: { sortingOrder: true },
+      orderBy: { sortingOrder: "asc" },
+      select: { id: true, sortingOrder: true },
     });
     if (next) {
+      if (event === "approval") {
+        await tx.zapRun.update({
+          where: { id: step.zapRunId },
+          data: { status: "WAITING_APPROVAL" },
+        });
+        await tx.zapRunOutbox.deleteMany({
+          where: { zapRunId: step.zapRunId },
+        });
+        return;
+      }
+      if (event === "retry")
+        await tx.zapRunStep.update({
+          where: { id: next.id },
+          data: { maxAttempts: Number(output.attempts) },
+        });
+      const availableAt =
+        control && typeof output.resumeAt === "string"
+          ? new Date(output.resumeAt)
+          : now;
+      if (availableAt > now)
+        await tx.zapRunStep.update({
+          where: { id: next.id },
+          data: { nextAttemptAt: availableAt },
+        });
       await tx.zapRunOutbox.upsert({
         where: { zapRunId: step.zapRunId },
-        create: { zapRunId: step.zapRunId, stage: next.sortingOrder },
-        update: { stage: next.sortingOrder, availableAt: now },
+        create: {
+          zapRunId: step.zapRunId,
+          stage: next.sortingOrder,
+          availableAt,
+        },
+        update: { stage: next.sortingOrder, availableAt },
       });
     } else {
       await tx.zapRun.update({
@@ -138,6 +199,40 @@ export async function failStep(
         completedAt: now,
       },
     });
+    if (
+      !retry &&
+      !unknownWrite &&
+      !step.zapRun.isTest &&
+      step.actionType !== "flow-control"
+    ) {
+      const next = await tx.zapRunStep.findFirst({
+        where: {
+          zapRunId: step.zapRunId,
+          sortingOrder: { gt: step.sortingOrder },
+        },
+        orderBy: { sortingOrder: "asc" },
+      });
+      if (
+        next?.status === "PENDING" &&
+        next.actionType === "flow-control" &&
+        (next.input as { event?: string })?.event === "catch"
+      ) {
+        await tx.zapRunStep.update({
+          where: { id: step.id },
+          data: { status: "FAILED" },
+        });
+        await tx.zapRun.update({
+          where: { id: step.zapRunId },
+          data: { status: "QUEUED" },
+        });
+        await tx.zapRunOutbox.upsert({
+          where: { zapRunId: step.zapRunId },
+          create: { zapRunId: step.zapRunId, stage: next.sortingOrder },
+          update: { stage: next.sortingOrder, availableAt: now },
+        });
+        return;
+      }
+    }
     await tx.zapRun.update({
       where: { id: step.zapRunId },
       data: {

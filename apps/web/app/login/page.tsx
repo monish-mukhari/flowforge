@@ -2,11 +2,13 @@
 
 import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { GoogleLogin } from "../../components/GoogleLogin";
 import { AuthLayout } from "../../components/AuthLayout";
 import { FormField } from "../../components/FormField";
 import { api, getErrorMessage } from "../../lib/api";
 
 export default function Login() {
+  const [otp, setOtp] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -29,7 +31,7 @@ export default function Login() {
     setError("");
     setLoading(true);
     try {
-      await api.post("/api/v1/user/signin", { username: email, password });
+      await api.post("/api/v1/user/signin", { username: email, password, otp });
       const requested = new URLSearchParams(window.location.search).get("next");
       const destination =
         requested?.startsWith("/") && !requested.startsWith("//")
@@ -55,6 +57,7 @@ export default function Login() {
         <p className="mt-3 text-secondary">
           Pick up where your automations left off.
         </p>
+        <GoogleLogin />
         <form onSubmit={submit} className="mt-8 space-y-5">
           <FormField
             label="Email address"
@@ -69,6 +72,15 @@ export default function Login() {
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             placeholder="Your password"
+          />
+          <input
+            aria-label="Authenticator code"
+            autoComplete="one-time-code"
+            className="w-full rounded border border-border-strong bg-surface p-3 text-sm"
+            placeholder="Authenticator code if enabled"
+            maxLength={6}
+            value={otp}
+            onChange={(e) => setOtp(e.target.value)}
           />
           {error && (
             <div className="rounded-lg bg-warning-soft p-3 text-sm text-warning">

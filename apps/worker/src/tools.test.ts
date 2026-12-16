@@ -152,6 +152,11 @@ describe("built-in workflow tools", () => {
       it(tool.name + " / " + event.label, async () => {
         const samples: Record<string, string> = {
           namespace: "fixture",
+          first: "[]",
+          second: "[]",
+          payload: "{}",
+          parentId: "00000000-0000-4000-8000-000000000001",
+          targets: "00000000-0000-4000-8000-000000000002",
           key: "key",
           input:
             tool.key === "csv-tools"
@@ -159,17 +164,45 @@ describe("built-in workflow tools", () => {
                 ? "a\n1"
                 : '[{"a":1}]'
               : '{"a":1}',
+          zone: "Asia/Kolkata",
+          places: "2",
           date: "2026-12-12",
           end: "2026-12-13",
           amount: "2",
-          text: "abc",
+          expression: "input",
+          pattern: "a",
+          text:
+            event.value === "pdf_text"
+              ? String(
+                  (await run("documents", "pdf", { text: "Hello" }))?.base64,
+                )
+              : event.value === "base64"
+                ? "6162"
+                : event.value === "hex"
+                  ? "YQ=="
+                  : event.value === "xml"
+                    ? "<a/>"
+                    : event.value === "decode"
+                      ? "YWJj"
+                      : "abc",
           find: "a",
           name: "example",
           value: event.value === "boolean" ? "true" : "2",
-          items: event.value === "collect" ? '[{"id":1}]' : "2\n1",
+          attempts: "2",
+          message: "Review",
+          items:
+            event.value === "each"
+              ? "[1,2]"
+              : event.value === "collect"
+                ? '[{"id":1}]'
+                : "2\n1",
           column: "id",
           other: "2",
           limit: "1",
+          operator: "equals",
+          unit: "minutes",
+          match: "example",
+          time: "2020-01-01T00:00:00Z",
           target: "2",
           left: "5",
           right: "2",
@@ -189,4 +222,24 @@ describe("built-in workflow tools", () => {
       });
     }
   }
+});
+
+it("formats local dates, calculates percentages and extracts typed text", async () => {
+  expect(
+    await run("date-time", "zone", {
+      date: "2027-01-01T20:00:00Z",
+      zone: "Asia/Kolkata",
+    }),
+  ).toMatchObject({ date: "2027-01-02", time: "01:30:00" });
+  expect(await run("math", "percentage", { left: "25", right: "200" })).toEqual(
+    { result: 50 },
+  );
+  expect(await run("math", "round", { left: "42.125", places: "2" })).toEqual({
+    result: 42.13,
+  });
+  expect(
+    await run("text-tools", "extract_emails", {
+      text: "Ask team@example.invalid now.",
+    }),
+  ).toEqual({ items: ["team@example.invalid"], count: 1 });
 });

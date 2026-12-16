@@ -15,7 +15,7 @@ function message(id = "m1", extra = {}) {
     id,
     threadId: "t1",
     internalDate: String(now - 1000),
-    labelIds: ["INBOX", "Label_1", "STARRED"],
+    labelIds: ["INBOX", "Label_1", "STARRED", "UNREAD", "IMPORTANT"],
     payload: {
       headers: [
         { name: "Subject", value: "Invoice" },

@@ -5,6 +5,7 @@ import type { AppOption } from "../../../lib/types";
 
 export type DraftAction = {
   key: number;
+  editor?: import("../../../lib/types").StepEditor;
   app?: AppOption;
   metadata: Record<string, string>;
 };
@@ -44,9 +45,13 @@ export function buildPayload(
     name: name.trim(),
     availableTriggerId: trigger.id,
     triggerMetadata,
-    actions: actions.map(({ app, metadata }) => {
+    actions: actions.map(({ app, metadata, editor }) => {
       if (!app) throw new Error("Choose an app for every action.");
-      return { availableActionId: app.id, actionMetadata: metadata };
+      return {
+        availableActionId: app.id,
+        actionMetadata: metadata,
+        ...(editor ? { editor } : {}),
+      };
     }),
   };
 }

@@ -1,4 +1,6 @@
 import { oauthService, type OAuthProvider } from "@repo/connectors/credentials";
+import { accountProfile } from "@repo/connectors/providers/business/http";
+import { isBusiness } from "@repo/connectors/providers/business/services";
 import nodemailer from "nodemailer";
 import { decryptConnectionCredentials } from "@repo/db/connection-crypto";
 import {
@@ -8,7 +10,10 @@ import {
 } from "@repo/db/connection-oauth";
 import { config } from "../../config";
 import { isTokenApp } from "@repo/connectors/token-connections";
-import { testTokenConnection } from "@repo/connectors/token-runtimes";
+import {
+  testTokenConnection,
+  verifyEndpoint,
+} from "@repo/connectors/token-runtimes";
 
 export async function testConnection(connection: {
   id: string;
@@ -19,7 +24,17 @@ export async function testConnection(connection: {
   const credentials = decryptConnectionCredentials(
     connection.encryptedCredentials,
   );
+  if (isBusiness(connection.connectorKey)) {
+    const token = await getConnectionAccessToken({
+      connectionId: connection.id,
+      connectorKey: connection.connectorKey,
+      userId: connection.userId,
+    });
+    await accountProfile(connection.connectorKey, token);
+    return;
+  }
   if (isTokenApp(connection.connectorKey)) {
+    verifyEndpoint(connection.connectorKey, credentials);
     const token = credentials.accessToken
       ? await getConnectionAccessToken({
           connectionId: connection.id,
@@ -74,6 +89,9 @@ export async function testConnection(connection: {
     | "slack"
     | "google-sheets"
     | "google-drive"
+    | "google-calendar"
+    | "google-docs"
+    | "google-forms"
     | "gmail";
   const accessToken = await getConnectionAccessToken({
     connectionId: connection.id,

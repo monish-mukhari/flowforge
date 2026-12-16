@@ -24,4 +24,11 @@ export const TODOIST_ACTIONS = [
     [task],
   ),
   action("reopen", "Reopen task", "Reopens a completed Todoist task.", [task]),
+  action(
+    "projects",
+    "List projects",
+    "Read up to 30 projects and their IDs.",
+    [],
+    true,
+  ),
 ];

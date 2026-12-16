@@ -1,8 +1,9 @@
+import { prepareTask } from "./context";
 import { AIActionError, generateText } from "@repo/ai/client";
 import { aiActionSchema, jonaCredits } from "@repo/ai/contract";
 import type { CredentialContext, HostActionRuntime } from "../../host-types";
 export async function execute(context: CredentialContext) {
-  const { actionMetadata, runMetadata, parse } = context;
+  const { actionMetadata } = context;
 
   const configuration = aiActionSchema.parse(actionMetadata);
   let apiKey: string | undefined;
@@ -36,16 +37,19 @@ export async function execute(context: CredentialContext) {
       "JONA_MODEL_UNAVAILABLE: This managed model is not enabled",
     );
   }
+  const task = await prepareTask(context, configuration);
   const result = await generateText({
     apiKey,
     configuration: {
       ...configuration,
-      input: parse(configuration.input, runMetadata),
+      input: task.input,
+      instructions: task.instructions,
     },
     signal: context.signal,
   });
   return {
     ...result,
+    ...(await task.complete(result.text)),
     billing: {
       tier: configuration.tier,
       credits: jonaCredits(configuration.tier),

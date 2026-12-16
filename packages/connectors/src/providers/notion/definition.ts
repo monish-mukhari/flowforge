@@ -22,6 +22,13 @@ export const notionDefinition = {
         )
       )
         return ["Enter a Notion page or data source ID, not a URL."];
+      if (
+        item.key === "size" &&
+        (!/^\d+$/.test(value) || Number(value) < 1 || Number(value) > 50)
+      )
+        return ["Enter a page size from 1 to 50."];
+      if (item.key === "text" && value.length > 2000)
+        return ["Enter up to 2,000 characters."];
       if (item.key === "properties") {
         try {
           const parsed = JSON.parse(value);

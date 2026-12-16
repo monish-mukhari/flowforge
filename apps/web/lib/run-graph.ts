@@ -8,6 +8,7 @@ export const NODE_HEIGHT = 104;
 const GAP_X = 64;
 const GAP_Y = 48;
 export const stateLabels: Record<StepDisplayState, string> = {
+  SKIPPED: "Skipped",
   PENDING: "Waiting",
   RUNNING: "Running",
   RETRY_SCHEDULED: "Retry scheduled",
@@ -36,10 +37,11 @@ export function stepState(step: RunStep, run: WorkflowRun): StepDisplayState {
 }
 export function stepName(step: RunStep) {
   return (
-    actionEvent(step.actionType, step.input)?.label ??
-    (step.actionType === "ai"
-      ? "Generate text"
-      : (connectorDefinition(step.actionType)?.name ?? step.actionType))
+    (step.iteration != null ? "Item " + (step.iteration + 1) + " / " : "") +
+    (actionEvent(step.actionType, step.input)?.label ??
+      (step.actionType === "ai"
+        ? "Generate text"
+        : (connectorDefinition(step.actionType)?.name ?? step.actionType)))
   );
 }
 export function appName(key: string) {

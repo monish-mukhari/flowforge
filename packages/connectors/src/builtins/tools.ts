@@ -65,6 +65,15 @@ const rules: ActionValidation = {
       return [item.label + " must be a finite number."];
     if (item.key === "limit" && !(Number(value) >= 1 && Number(value) <= 1000))
       return ["Choose between 1 and 1,000 items."];
+    if (item.key === "zone") {
+      try {
+        new Intl.DateTimeFormat("en-GB", { timeZone: value });
+      } catch {
+        return ["Use a valid time zone such as Asia/Kolkata."];
+      }
+    }
+    if (item.key === "places" && !/^(?:[0-9]|1[0-2])$/.test(value))
+      return ["Choose 0 to 12 decimal places."];
     if (item.key === "date" || item.key === "end") {
       const match =
         /^(\d{4}-\d\d-\d\d)(?:T\d\d:\d\d(?::\d\d(?:\.\d{1,3})?)?(?:Z|[+-]\d\d:\d\d))?$/.exec(
@@ -151,10 +160,76 @@ export const tools = [
       ),
     ),
   ),
+  tool(
+    "documents",
+    "Documents",
+    "Extract text, parse XML, generate a PDF or convert UTF-8 text.",
+    [
+      operation(
+        "pdf_text",
+        "Read PDF text",
+        [field("text", "Base64 PDF", { type: "textarea" })],
+        "embedded text and page count",
+      ),
+      operation(
+        "hex",
+        "Binary to hex",
+        [field("text", "Standard base64")],
+        "hexadecimal bytes",
+      ),
+      operation(
+        "base64",
+        "Hex to binary",
+        [field("text", "Hexadecimal bytes")],
+        "base64",
+      ),
+      operation(
+        "html",
+        "Extract text from HTML",
+        [text],
+        "plain text without script or style contents",
+      ),
+      operation(
+        "xml",
+        "Parse XML",
+        [text],
+        "a JSON object in data, preserving text values",
+      ),
+      operation(
+        "pdf",
+        "Create PDF",
+        [{ ...text, help: "Plain printable ASCII, up to 4,000 characters." }],
+        "a base64 PDF and MIME type",
+      ),
+      operation("encode", "Encode UTF-8 as base64", [text], "base64"),
+      operation("decode", "Decode base64 as UTF-8", [text], "text"),
+      operation("records", "Split lines into records", [text], listResult),
+      operation(
+        "match",
+        "Match pattern",
+        [
+          text,
+          field("pattern", "RE2 pattern", {
+            help: "Up to 256 characters. Returns non-overlapping matches.",
+          }),
+        ],
+        listResult,
+      ),
+    ],
+  ),
   tool("text-tools", "Text", "Clean, combine, split or replace text.", [
     ...["Trim", "Uppercase", "Lowercase"].map((label) =>
       operation(label.toLowerCase(), label, [text], "text"),
     ),
+    operation(
+      "length",
+      "Count characters",
+      [text],
+      "the Unicode character count in count",
+    ),
+    operation("extract_links", "Extract web links", [text], listResult),
+    operation("extract_numbers", "Extract numbers", [text], listResult),
+    operation("extract_emails", "Extract email addresses", [text], listResult),
     operation(
       "replace",
       "Replace all",
@@ -198,6 +273,12 @@ export const tools = [
     "Date & Time",
     "Get the current time, format dates or calculate intervals.",
     [
+      operation(
+        "zone",
+        "Convert time zone",
+        [date, field("zone", "Time zone", { placeholder: "Asia/Kolkata" })],
+        "local date, time and zone",
+      ),
       operation("now", "Current date and time", [], dateResult),
       operation("format", "Format date", [date], dateResult),
       ...["Days", "Hours", "Minutes"].map((unit) =>
@@ -216,14 +297,26 @@ export const tools = [
       ),
     ],
   ),
-  tool(
-    "math",
-    "Math",
-    "Calculate with two mapped or fixed numbers.",
-    ["Add", "Subtract", "Multiply", "Divide"].map((label) =>
+  tool("math", "Math", "Calculate with two mapped or fixed numbers.", [
+    ...["Add", "Subtract", "Multiply", "Divide"].map((label) =>
       operation(label.toLowerCase(), label, pair, "result"),
     ),
-  ),
+    operation(
+      "percentage",
+      "Percentage of",
+      [field("left", "Percentage"), field("right", "Number")],
+      "result",
+    ),
+    operation(
+      "round",
+      "Round number",
+      [
+        field("left", "Number"),
+        field("places", "Decimal places", { type: "number" }),
+      ],
+      "result",
+    ),
+  ]),
   tool(
     "crypto",
     "Crypto",

@@ -65,6 +65,14 @@ export const AI_PROMPT_VERSION = "text-v1";
 export const AI_MAX_CALLS_PER_RUN = 5;
 export const aiActionSchema = z
   .object({
+    memoryKey: z.string().trim().max(128).optional(),
+    responseFields: z
+      .string()
+      .trim()
+      .max(300)
+      .regex(/^(?:[A-Za-z][A-Za-z0-9_]*(?:,\s*[A-Za-z][A-Za-z0-9_]*)*)?$/)
+      .optional(),
+    tool: z.enum(["none", "auto", "count", "sum"]).optional(),
     instructions: z.string().trim().min(1).max(4_000),
     input: z.string().trim().min(1).max(12_000),
     provider: z.enum(["openai", "gemini"]).optional(),
@@ -75,6 +83,12 @@ export const aiActionSchema = z
   })
   .strict()
   .superRefine((value, context) => {
+    if (value.tool === "auto" && value.responseFields)
+      context.addIssue({
+        code: "custom",
+        path: ["tool"],
+        message: "Select a fixed tool for structured responses.",
+      });
     const selected = JONA_MODELS.find((item) => item.id === value.model);
     if (value.model && value.model !== "auto" && !selected)
       context.addIssue({

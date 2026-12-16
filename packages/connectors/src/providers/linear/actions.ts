@@ -27,4 +27,5 @@ export const LINEAR_ACTIONS = [
     [field("issueId", "Issue ID", { placeholder: "ENG-123" })],
     true,
   ),
+  action("issues", "List recent issues", "Read 20 recent issues.", [], true),
 ];

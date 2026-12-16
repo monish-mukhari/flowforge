@@ -303,6 +303,38 @@ const webhookHandler: RequestHandler = (req, res, next) => {
         duplicate = true;
       else throw error;
     }
+    if (
+      !duplicate &&
+      runIds.length === 1 &&
+      snapshot.actions.some(
+        (a) =>
+          a.availableActionId === "flow-control" &&
+          a.actionMetadata.event === "respond",
+      )
+    ) {
+      const deadline = Date.now() + 8000;
+      while (!res.destroyed && Date.now() < deadline) {
+        const response = await prisma.zapRunStep.findFirst({
+          where: {
+            zapRunId: runIds[0]!,
+            actionType: "flow-control",
+            status: "SUCCEEDED",
+            input: { path: ["event"], equals: "respond" },
+          },
+          select: { output: true },
+          orderBy: { sortingOrder: "asc" },
+        });
+        if (response) {
+          res
+            .set("Cache-Control", "no-store")
+            .status(200)
+            .json((response.output as { value?: unknown })?.value ?? null);
+          return;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 400));
+      }
+      if (res.destroyed) return;
+    }
     res.status(duplicate ? 200 : 202).json({
       message: duplicate ? "Webhook already accepted" : "Webhook accepted",
       duplicate,

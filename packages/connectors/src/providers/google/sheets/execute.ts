@@ -57,6 +57,7 @@ export async function executeSheetsAction(
   idempotencyKey = "standalone",
 ) {
   const event = metadata.event || "append_row";
+  if (event === "tabs") return sheetProperties(api, metadata.spreadsheetId!);
   if (event === "create_spreadsheet") {
     const headers = metadata.headers
       ? z.array(z.string()).max(500).parse(JSON.parse(metadata.headers))

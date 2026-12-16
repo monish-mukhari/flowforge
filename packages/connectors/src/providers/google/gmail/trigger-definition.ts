@@ -55,6 +55,18 @@ export const GMAIL_EVENTS = [
     description:
       "Triggers when you star a message received within the last two days.",
   },
+  {
+    value: "new_unread",
+    label: "New Unread Email",
+    kind: "Polling",
+    description: "Triggers for new messages still marked unread when checked.",
+  },
+  {
+    value: "new_important",
+    label: "New Important Email",
+    kind: "Polling",
+    description: "Triggers for new messages marked important when checked.",
+  },
 ] as const;
 export type GmailEvent = (typeof GMAIL_EVENTS)[number]["value"];
 export const gmailConfigSchema = z
@@ -68,6 +80,8 @@ export const gmailConfigSchema = z
       "new_labeled_conversation",
       "new_labeled_email",
       "new_starred_email",
+      "new_unread",
+      "new_important",
     ]),
     connectionId: z.string().uuid(),
     labelId: z

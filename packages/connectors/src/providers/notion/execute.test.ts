@@ -73,3 +73,42 @@ it("normalizes permission failures and hides secrets on uncertain writes", async
     message: expect.not.stringContaining("fixture-token"),
   });
 });
+
+it("pages through Notion results and appends mapped text", async () => {
+  vi.stubGlobal("fetch", request);
+  request.mockImplementation(() =>
+    Promise.resolve(
+      Response.json({
+        object: "list",
+        results: [
+          {
+            type: "paragraph",
+            paragraph: { rich_text: [{ plain_text: "Ada" }] },
+          },
+        ],
+        has_more: true,
+        next_cursor: "next",
+      }),
+    ),
+  );
+  expect(
+    await run("read_blocks", { pageId, size: "2", cursor: "a&b" }),
+  ).toMatchObject({ text: "Ada", nextCursor: "next", count: 1 });
+  expect(
+    new URL(request.mock.calls[0]![0]).searchParams.get("start_cursor"),
+  ).toBe("a&b");
+  await run("search", { query: "sales" });
+  await run("query_source", { parentId: pageId });
+  expect(request.mock.calls[2]![0]).toContain(
+    "data_sources/" + pageId + "/query",
+  );
+  await run("append_text", { pageId, text: "{title}" });
+  expect(
+    JSON.parse(request.mock.calls[3]![1].body).children[0].paragraph
+      .rich_text[0].text.content,
+  ).toBe('Hello "Ada"');
+  await expect(
+    run("append_text", { pageId, text: "a".repeat(2001) }),
+  ).rejects.toThrow();
+  expect(request).toHaveBeenCalledTimes(4);
+});

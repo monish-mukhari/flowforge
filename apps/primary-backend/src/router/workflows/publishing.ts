@@ -293,6 +293,7 @@ export function registerWorkflowPublishing(router: Router) {
               actions: {
                 create: source.actions.map((action) => ({
                   actionId: action.actionId,
+                  editor: action.editor as Prisma.InputJsonValue,
                   sortingOrder: action.sortingOrder,
                   metadata: action.metadata as Prisma.InputJsonValue,
                 })),

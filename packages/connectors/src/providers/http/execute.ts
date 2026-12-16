@@ -81,13 +81,22 @@ export async function execute(context: CredentialContext) {
     method,
     headers,
     redirect: "manual",
-    ...(method !== "GET" && actionMetadata.body !== undefined
+    ...(method !== "GET" &&
+    method !== "HEAD" &&
+    actionMetadata.body !== undefined
       ? { body: parse(String(actionMetadata.body), runMetadata) }
       : {}),
   });
   const body = (await response.text()).slice(0, 64_000);
   if (!response.ok)
     throw new Error(`HTTP ${response.status}: ${body.slice(0, 500)}`);
+  if (method === "HEAD")
+    return {
+      status: response.status,
+      contentType: response.headers.get("content-type"),
+      contentLength: response.headers.get("content-length"),
+      lastModified: response.headers.get("last-modified"),
+    };
   return { status: response.status, body };
 }
 export const runtime: HostActionRuntime = {

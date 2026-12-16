@@ -4,6 +4,24 @@ import { githubDefinition } from "./definition";
 export const runtime = tokenRuntime(
   githubDefinition,
   async ({ token, op, fields: input, request }) => {
+    if (op === "repositories") {
+      const data = await request({
+        url: "https://api.github.com/user/repos?per_page=30&sort=updated",
+        headers: {
+          Authorization: "Bearer " + token,
+          "User-Agent": "FlowForge",
+        },
+      });
+      return {
+        items: data.map(
+          (repo: { id: number; full_name: string; html_url: string }) => ({
+            id: repo.id,
+            name: repo.full_name,
+            url: repo.html_url,
+          }),
+        ),
+      };
+    }
     const check = op === "test";
     const headers = {
       Authorization: "Bearer " + token,

@@ -41,7 +41,7 @@ function StateIcon({ state }: { state: StepDisplayState }) {
         ? LoaderCircle
         : state === "RETRY_SCHEDULED"
           ? Clock3
-          : state === "BLOCKED"
+          : state === "BLOCKED" || state === "SKIPPED"
             ? Ban
             : ["FAILED", "DEAD_LETTER"].includes(state)
               ? CircleX
@@ -86,6 +86,7 @@ export function RunExecution({ run }: { run: WorkflowRun }) {
   const live = ["QUEUED", "RUNNING"].includes(run.status);
   const trigger = triggerInfo(run);
   const succeeded = steps.filter((step) => step.status === "SUCCEEDED").length;
+  const skipped = steps.filter((step) => step.status === "SKIPPED").length;
   const nodes = [
     {
       id: TRIGGER_NODE,
@@ -179,6 +180,7 @@ export function RunExecution({ run }: { run: WorkflowRun }) {
             <div className={styles.summary} aria-live="polite">
               <strong>
                 {succeeded} of {steps.length} steps succeeded
+                {skipped > 0 && ", " + skipped + " skipped"}
               </strong>
               {live && (
                 <span className={styles.live}>
@@ -274,11 +276,11 @@ export function RunExecution({ run }: { run: WorkflowRun }) {
           aria-label="Successful workflow steps"
           aria-valuemin={0}
           aria-valuemax={Math.max(1, steps.length)}
-          aria-valuenow={succeeded}
+          aria-valuenow={succeeded + skipped}
         >
           <span
             style={{
-              width: `${steps.length ? (succeeded / steps.length) * 100 : 0}%`,
+              width: `${steps.length ? ((succeeded + skipped) / steps.length) * 100 : 0}%`,
             }}
           />
         </div>
@@ -466,6 +468,47 @@ export function RunExecution({ run }: { run: WorkflowRun }) {
         </div>
       </section>
 
+      <button
+        type="button"
+        className="button button-secondary my-3 text-xs"
+        onClick={() => {
+          const report = {
+            id: run.id,
+            status: run.status,
+            steps: steps.map(
+              ({
+                actionType,
+                sortingOrder,
+                status,
+                attemptCount,
+                startedAt,
+                completedAt,
+                lastError,
+              }) => ({
+                actionType,
+                sortingOrder,
+                status,
+                attemptCount,
+                startedAt,
+                completedAt,
+                lastError,
+              }),
+            ),
+          };
+          const url = URL.createObjectURL(
+            new Blob([JSON.stringify(report, null, 2)], {
+              type: "application/json",
+            }),
+          );
+          const link = document.createElement("a");
+          link.href = url;
+          link.download = "run-" + run.id + ".json";
+          link.click();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+        }}
+      >
+        Download execution log
+      </button>
       <div className={styles.inspector} id={`inspector-${id}`}>
         <nav className={styles.stepList} aria-label="Run steps">
           <div className={styles.listHeading}>
@@ -530,6 +573,13 @@ export function RunExecution({ run }: { run: WorkflowRun }) {
                   </span>
                 )}
               </div>
+              {selectedState === "SKIPPED" && (
+                <p className={styles.pendingMessage}>
+                  {run.status === "CANCELLED"
+                    ? "This action did not run."
+                    : "This action was skipped by a workflow condition."}
+                </p>
+              )}
               {selectedState === "BLOCKED" && (
                 <p className={styles.pendingMessage}>
                   This step did not run because an earlier step failed.
@@ -537,7 +587,12 @@ export function RunExecution({ run }: { run: WorkflowRun }) {
               )}
               {selected.status === "PENDING" && selectedState !== "BLOCKED" && (
                 <p className={styles.pendingMessage}>
-                  Waiting for the preceding steps to finish.
+                  {run.status === "WAITING_APPROVAL"
+                    ? "Waiting for administrator approval."
+                    : Date.parse(selected.nextAttemptAt) > Date.now()
+                      ? "Scheduled for " +
+                        new Date(selected.nextAttemptAt).toLocaleString()
+                      : "Waiting for the preceding steps to finish."}
                 </p>
               )}
               {(selected.lastError || latestAttempt?.errorMessage) && (

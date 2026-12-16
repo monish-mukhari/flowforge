@@ -1,5 +1,6 @@
 "use client";
 
+import { ActivityTrend } from "./ActivityTrend";
 import Link from "next/link";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -91,7 +92,7 @@ export function WorkflowDashboard({
       const matchesStatus =
         statusFilter === "ALL" || zap.status === statusFilter;
       const searchable =
-        `${zap.name} ${zap.description ?? ""} ${zap.trigger?.type.name ?? ""}`.toLowerCase();
+        `${zap.name} ${zap.description ?? ""} ${zap.folder ?? ""} ${zap.tags?.join(" ") ?? ""} ${zap.trigger?.type.name ?? ""}`.toLowerCase();
       return (
         matchesStatus &&
         (!favoritesOnly || zap.isFavorite) &&
@@ -258,7 +259,14 @@ export function WorkflowDashboard({
       <main className="workspace-page dashboard-home">
         <PageHeader
           title={favoritesOnly ? "Favorites" : "Your workflows"}
-          actions={<CreateWorkflowMenu />}
+          actions={
+            <div className="flex flex-wrap gap-2">
+              <a className="button button-secondary" href="/operations">
+                Operations
+              </a>
+              <CreateWorkflowMenu />
+            </div>
+          }
         />
 
         {error && (
@@ -309,6 +317,9 @@ export function WorkflowDashboard({
           )}
         </section>
 
+        {!loading && !favoritesOnly && (
+          <ActivityTrend firstRun={!zaps.length} />
+        )}
         <div className="mt-6">
           <section className="card overflow-hidden">
             <div className="border-b border-border p-4 sm:p-5">
@@ -537,7 +548,16 @@ function WorkflowTable({
                     size={17}
                     className="shrink-0 text-accent-ink"
                   />
-                  <span className="min-w-0 truncate">{zap.name}</span>
+                  <span className="min-w-0 truncate">
+                    {zap.name}
+                    {zap.folder || zap.tags?.length ? (
+                      <small className="block truncate text-secondary">
+                        {[zap.folder, ...(zap.tags ?? []).map((t) => "#" + t)]
+                          .filter(Boolean)
+                          .join(" / ")}
+                      </small>
+                    ) : null}
+                  </span>
                 </Link>
               </td>
               <td>

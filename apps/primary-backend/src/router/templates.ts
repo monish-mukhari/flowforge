@@ -17,7 +17,13 @@ const definitionSchema = z.object({
   trigger: z.string().min(1),
   triggerMetadata: z.record(z.unknown()),
   actions: z
-    .array(z.object({ id: z.string().min(1), metadata: z.record(z.unknown()) }))
+    .array(
+      z.object({
+        id: z.string().min(1),
+        disabled: z.boolean().optional(),
+        metadata: z.record(z.unknown()),
+      }),
+    )
     .min(1)
     .max(25),
 });
@@ -87,6 +93,7 @@ router.post(
           actions: {
             create: definition.actions.map((action, sortingOrder) => ({
               actionId: action.id,
+              ...(action.disabled ? { editor: { disabled: true } } : {}),
               sortingOrder,
               metadata: action.metadata as Prisma.InputJsonValue,
             })),

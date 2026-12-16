@@ -1,3 +1,5 @@
+import { isBusiness } from "@repo/connectors/providers/business/services";
+import { isTokenApp } from "@repo/connectors/token-connections";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   ACTION_CATALOG,
@@ -173,74 +175,129 @@ describe("shared action contracts", () => {
         events.length,
       );
       for (const event of events) {
-        const metadata = [
-          "google-drive",
-          "notion",
-          "json-tools",
-          "csv-tools",
-          "data-store",
-        ].includes(app)
-          ? {
-              ...(["google-drive", "notion"].includes(app)
-                ? { connectionId }
-                : {}),
-              event: event.value,
-              ...Object.fromEntries(
-                event.fields.map((field) => [
-                  field.key,
-                  (
-                    {
-                      pageId: connectionId,
-                      parentId: connectionId,
-                      properties: '{"title":{"title":[]}}',
-                      parentType: "page_id",
-                      encoding: "utf8",
-                      mimeType: "text/plain",
-                      namespace: "fixture",
-                      key: "key",
-                      amount: "1",
-                      value: "1",
-                      input: "{}",
-                    } as Record<string, string>
-                  )[field.key] ?? "example",
-                ]),
-              ),
-            }
-          : ["github", "linear", "todoist", "discord", "telegram"].includes(app)
+        const metadata =
+          isBusiness(app) ||
+          (isTokenApp(app) &&
+            ![
+              "github",
+              "linear",
+              "todoist",
+              "telegram",
+              "discord",
+              "notion",
+            ].includes(app))
             ? {
-                connectionId,
                 event: event.value,
+                connectionId,
                 ...Object.fromEntries(
-                  event.fields.map((field) => [
-                    field.key,
+                  event.fields.map((f) => [
+                    f.key,
                     (
                       {
-                        repository: "owner/repo",
-                        number: "7",
-                        chatId: "123",
+                        email: "test@example.invalid",
+                        url: "https://example.com/media",
+                        vector: "[1,2]",
+                        phone: "14155550100",
+                        json: '{"name":"test"}',
+                        row: "[1,2]",
                       } as Record<string, string>
-                    )[field.key] ?? "example",
+                    )[f.key] ?? "example",
                   ]),
                 ),
               }
-            : {
-                ...base,
-                event: event.value,
-                value: event.value === "boolean" ? "true" : "1",
-                date: "2026-12-12",
-                end: "2026-12-13",
-                amount: "1",
-                find: "H",
-                items: "1",
-                other: "2",
-                target: "2",
-                limit: "1",
-                left: "2",
-                right: "1",
-                ...(event.value === "append_rows"
-                  ? { values: '[["Ada","ada@example.invalid"]]' }
-                  : {}),
-              };
+            : [
+                  "flow-control",
+                  "google-drive",
+                  "google-calendar",
+                  "google-docs",
+                  "google-forms",
+                  "notion",
+                  "json-tools",
+                  "csv-tools",
+                  "data-store",
+                ].includes(app)
+              ? {
+                  ...([
+                    "google-drive",
+                    "notion",
+                    "google-calendar",
+                    "google-docs",
+                    "google-forms",
+                  ].includes(app)
+                    ? { connectionId }
+                    : {}),
+                  event: event.value,
+                  ...Object.fromEntries(
+                    event.fields.map((field) => [
+                      field.key,
+                      (
+                        {
+                          start: "2027-01-01T10:00:00Z",
+                          end: "2027-01-01T11:00:00Z",
+                          size: "5",
+                          attempts: "2",
+                          items: "[1,2]",
+                          operator: "equals",
+                          unit: "minutes",
+                          time: "2020-01-01T00:00:00Z",
+                          pageId: connectionId,
+                          parentId: connectionId,
+                          properties: '{"title":{"title":[]}}',
+                          parentType: "page_id",
+                          encoding: "utf8",
+                          mimeType: "text/plain",
+                          namespace: "fixture",
+                          sourceId: connectionId,
+                          ttlMinutes: "30",
+                          key: "key",
+                          amount: "1",
+                          value: "1",
+                          input: "{}",
+                        } as Record<string, string>
+                      )[field.key] ?? "example",
+                    ]),
+                  ),
+                }
+              : ["github", "linear", "todoist", "discord", "telegram"].includes(
+                    app,
+                  )
+                ? {
+                    connectionId,
+                    event: event.value,
+                    ...Object.fromEntries(
+                      event.fields.map((field) => [
+                        field.key,
+                        (
+                          {
+                            repository: "owner/repo",
+                            number: "7",
+                            chatId: "123",
+                          } as Record<string, string>
+                        )[field.key] ?? "example",
+                      ]),
+                    ),
+                  }
+                : {
+                    ...base,
+                    event: event.value,
+                    value: event.value === "boolean" ? "true" : "1",
+                    zone: "Asia/Kolkata",
+                    places: "2",
+                    date: "2026-12-12",
+                    end: "2026-12-13",
+                    amount: "1",
+                    pattern: "H",
+                    find: "H",
+                    items: "1",
+                    other: "2",
+                    target: "2",
+                    limit: "1",
+                    left: "2",
+                    right: "1",
+                    ...(event.value === "append_rows"
+                      ? { values: '[["Ada","ada@example.invalid"]]' }
+                      : {}),
+                  };
         expect(actionConfigurationErrors(app, metadata)).toEqual([]);
         for (const field of event.fields.filter((field) => field.required))
           expect(
@@ -561,7 +618,7 @@ describe("Google Sheets action execution", () => {
         event: "get_range",
         a1Range: "A2:A501",
       });
-      expect(result.values).toBeTruthy();
+      expect("values" in result && result.values).toBeTruthy();
       expect(
         fetcher.mock.calls.some(([url]) =>
           decodeURIComponent(String(url)).includes("'Orders'!A2:A501"),
@@ -679,14 +736,27 @@ describe("Slack action execution", () => {
       const fetcher = vi
         .fn()
         .mockResolvedValue(
-          Response.json({ ok: true, channel: "C123", ts: "123456.000001" }),
+          Response.json(
+            event === "workspace"
+              ? { ok: true, team: "Fixture", team_id: "T1", user_id: "U1" }
+              : { ok: true, channel: "C123", ts: "123456.000001" },
+          ),
         );
       const output = await executeSlackAction(
         new ProviderApi("slack", "secret", undefined, fetcher),
         { ...base, event },
         "durable-key",
       );
-      expect(output.ok).toBe(true);
+      if (event === "workspace") {
+        expect(output).toEqual({
+          team: "Fixture",
+          team_id: "T1",
+          user_id: "U1",
+        });
+        expect(String(fetcher.mock.calls[0]![0])).toContain("auth.test");
+        return;
+      }
+      expect("ok" in output && output.ok).toBe(true);
       expect(fetcher).toHaveBeenCalledTimes(1);
       const body = JSON.parse(String(fetcher.mock.calls[0]![1].body));
       expect(body.channel).toBe("C123");

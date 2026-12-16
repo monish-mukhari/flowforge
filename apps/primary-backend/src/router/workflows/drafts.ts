@@ -6,6 +6,7 @@ import { z } from "zod";
 import { asyncRoute, HttpError } from "../../errors";
 import { authMiddleware } from "../../middleware";
 import {
+  workflowAction,
   ZapCreateSchema,
   ZapIdSchema,
   ZapListQuerySchema,
@@ -62,6 +63,9 @@ export function registerWorkflowDrafts(router: Router) {
               actions: {
                 create: input.actions.map((action, sortingOrder) => ({
                   actionId: action.availableActionId,
+                  ...(action.editor
+                    ? { editor: action.editor as Prisma.InputJsonValue }
+                    : {}),
                   sortingOrder,
                   metadata: (action.actionMetadata ??
                     {}) as Prisma.InputJsonValue,
@@ -215,6 +219,7 @@ export function registerWorkflowDrafts(router: Router) {
           },
           actions: workflow.actions.map((action) => ({
             id: action.actionId,
+            ...(action.editor ? { editor: action.editor } : {}),
             metadata: action.metadata,
           })),
         },
@@ -264,6 +269,7 @@ export function registerWorkflowDrafts(router: Router) {
               .array(
                 z.object({
                   id: z.string().min(1),
+                  editor: workflowAction.shape.editor,
                   metadata: z.record(z.string(), z.unknown()).default({}),
                 }),
               )
@@ -279,6 +285,7 @@ export function registerWorkflowDrafts(router: Router) {
         triggerMetadata: input.workflow.trigger.metadata,
         actions: input.workflow.actions.map((action) => ({
           availableActionId: action.id,
+          editor: action.editor,
           actionMetadata: action.metadata,
         })),
       };
@@ -299,6 +306,9 @@ export function registerWorkflowDrafts(router: Router) {
             actions: {
               create: createInput.actions.map((action, sortingOrder) => ({
                 actionId: action.availableActionId,
+                ...(action.editor
+                  ? { editor: action.editor as Prisma.InputJsonValue }
+                  : {}),
                 sortingOrder,
                 metadata: action.actionMetadata as Prisma.InputJsonValue,
               })),
@@ -411,6 +421,9 @@ export function registerWorkflowDrafts(router: Router) {
               data: input.actions.map((action, sortingOrder) => ({
                 zapId,
                 actionId: action.availableActionId,
+                ...(action.editor
+                  ? { editor: action.editor as Prisma.InputJsonValue }
+                  : {}),
                 sortingOrder,
                 metadata: (action.actionMetadata ??
                   {}) as Prisma.InputJsonValue,

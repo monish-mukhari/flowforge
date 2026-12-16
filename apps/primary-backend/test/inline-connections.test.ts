@@ -43,6 +43,8 @@ vi.mock("../src/config", () => ({
   config: {
     APP_PUBLIC_URL: "http://localhost:3000",
     LOG_LEVEL: "silent",
+    MICROSOFT_CLIENT_ID: "microsoft-client",
+    MICROSOFT_CLIENT_SECRET: "microsoft-secret",
     GOOGLE_CLIENT_ID: "google-client",
     GOOGLE_CLIENT_SECRET: "google-secret",
     SLACK_CLIENT_ID: "client",
@@ -152,19 +154,17 @@ describe("inline account authorization", () => {
       });
       vi.stubGlobal(
         "fetch",
-        vi
-          .fn()
-          .mockResolvedValue(
-            Response.json({
-              access_token: "new-notion-access",
-              refresh_token: "new-notion-refresh",
-              token_type: "bearer",
-              bot_id: id,
-              workspace_id: workspace,
-              workspace_name: "My Notion",
-              owner: { type: "user", user: { id: owner } },
-            }),
-          ),
+        vi.fn().mockResolvedValue(
+          Response.json({
+            access_token: "new-notion-access",
+            refresh_token: "new-notion-refresh",
+            token_type: "bearer",
+            bot_id: id,
+            workspace_id: workspace,
+            workspace_name: "My Notion",
+            owner: { type: "user", user: { id: owner } },
+          }),
+        ),
       );
       const response = await request(app).get(
         `/connections/oauth/notion/callback?state=${"x".repeat(32)}&code=code`,
@@ -201,17 +201,15 @@ describe("inline account authorization", () => {
     });
     vi.stubGlobal(
       "fetch",
-      vi
-        .fn()
-        .mockResolvedValue(
-          Response.json({
-            access_token: "new-access",
-            token_type: "bearer",
-            bot_id: id,
-            workspace_id: id,
-            owner: { type: "user", user: { id } },
-          }),
-        ),
+      vi.fn().mockResolvedValue(
+        Response.json({
+          access_token: "new-access",
+          token_type: "bearer",
+          bot_id: id,
+          workspace_id: id,
+          owner: { type: "user", user: { id } },
+        }),
+      ),
     );
     const response = await request(app).get(
       `/connections/oauth/notion/callback?state=${"x".repeat(32)}&code=code`,
@@ -360,7 +358,13 @@ describe("inline account authorization", () => {
       new URL(result.body.authorizationUrl).searchParams.get("scope"),
     ).toContain("channels:history");
   });
-  it.each(["gmail", "google-drive"])(
+  it.each([
+    "gmail",
+    "google-drive",
+    "google-calendar",
+    "google-docs",
+    "google-forms",
+  ])(
     "uses the %s callback when exchanging a Google code and preserves the account identity",
     async (provider) => {
       db.oAuthState.findUnique.mockResolvedValue({
@@ -578,4 +582,276 @@ describe("inline account authorization", () => {
     expect(denied.headers.location).toContain("error=authorization_denied");
     expect(fetch).not.toHaveBeenCalled();
   });
+});
+
+import {
+  businessKeys,
+  businessServices,
+} from "@repo/connectors/providers/business/services";
+describe("business app consent", () => {
+  it.each(
+    businessKeys.filter(
+      (key) => !["woocommerce", "shopify", "trello"].includes(key),
+    ),
+  )("directs %s to its own origin and protects credentials", async (key) => {
+    db.oAuthState.create.mockResolvedValue({ id: flowId });
+    const result = await request(app)
+      .post("/connections/oauth/" + key + "/start")
+      .send({
+        popup: true,
+        clientId: "fixture-client",
+        clientSecret: "fixture-secret",
+      })
+      .expect(200);
+    const url = new URL(result.body.authorizationUrl);
+    expect(url.origin + url.pathname).toBe(
+      businessServices[key].authorizationUrl,
+    );
+    expect(url.searchParams.get("state")).toHaveLength(43);
+    expect(url.searchParams.get("redirect_uri")).toBe(
+      "http://localhost:3000/api/v1/connections/oauth/" + key + "/callback",
+    );
+    expect(url.searchParams.has("code_challenge")).toBe(
+      businessServices[key].pkce,
+    );
+    expect(url.href).not.toContain("fixture-secret");
+  });
+  it("links a Microsoft grant and retains its refresh token", async () => {
+    db.oAuthState.findUnique.mockResolvedValue({
+      ...state(),
+      connectorKey: "outlook",
+      reconnectConnectionId: null,
+      codeVerifier: "verifier",
+    });
+    db.appConnection.create.mockResolvedValue({
+      ...account,
+      connectorKey: "outlook",
+    });
+    const fetcher = vi
+      .fn()
+      .mockResolvedValueOnce(
+        Response.json({
+          access_token: "token",
+          refresh_token: "refresh",
+          expires_in: 3600,
+        }),
+      )
+      .mockResolvedValueOnce(
+        Response.json({ id: "microsoft-id", displayName: "Test" }),
+      );
+    vi.stubGlobal("fetch", fetcher);
+    await request(app)
+      .get(
+        "/connections/oauth/outlook/callback?state=" +
+          "x".repeat(32) +
+          "&code=code",
+      )
+      .expect(302);
+    expect(
+      db.appConnection.create.mock.calls[0]![0].data.externalAccountId,
+    ).toBe("microsoft-id");
+    expect(fetcher.mock.calls[0]![1].body.get("code_verifier")).toBe(
+      "verifier",
+    );
+    expect(
+      JSON.parse(
+        db.appConnection.create.mock.calls[0]![0].data.encryptedCredentials,
+      ).refreshToken,
+    ).toBe("refresh");
+  });
+});
+
+it("uses a one-time callback and verifier for OpenRouter without an app secret", async () => {
+  db.oAuthState.create.mockResolvedValue({ id: flowId });
+  const response = await request(app)
+    .post("/connections/oauth/openrouter/start")
+    .send({ popup: true })
+    .expect(200);
+  const url = new URL(response.body.authorizationUrl);
+  expect(url.searchParams.get("code_challenge_method")).toBe("S256");
+  expect(url.searchParams.has("client_id")).toBe(false);
+  const callback = new URL(url.searchParams.get("callback_url")!);
+  const nonce = callback.searchParams.get("state");
+  expect(nonce).toHaveLength(43);
+  db.oAuthState.findUnique.mockResolvedValue({
+    ...state(),
+    connectorKey: "openrouter",
+    codeVerifier: "verifier",
+    reconnectConnectionId: null,
+  });
+  db.appConnection.create.mockResolvedValue({
+    ...account,
+    connectorKey: "openrouter",
+  });
+  const fetcher = vi
+    .fn()
+    .mockResolvedValue(Response.json({ key: "fixture-private-key" }));
+  vi.stubGlobal("fetch", fetcher);
+  const result = await request(app)
+    .get("/connections/oauth/openrouter/callback?state=" + nonce + "&code=abc")
+    .expect(302);
+  expect(JSON.parse(fetcher.mock.calls[0]![1].body).code_verifier).toBe(
+    "verifier",
+  );
+  expect(result.headers.location).not.toContain("fixture-private-key");
+  expect(
+    db.appConnection.create.mock.calls[0]![0].data.externalAccountName,
+  ).toMatch(/^OpenRouter /);
+});
+
+import { createHmac } from "node:crypto";
+describe("store, board and project authorization", () => {
+  afterEach(() => vi.unstubAllEnvs());
+  it("binds Shopify callbacks to the configured shop and checks the signature", async () => {
+    vi.stubEnv("SHOPIFY_SHOP", "demo.myshopify.com");
+    const client = { clientId: "app", clientSecret: "test-secret" };
+    db.oAuthState.create.mockResolvedValue({ id: flowId });
+    const start = await request(app)
+      .post("/connections/oauth/shopify/start")
+      .send(client)
+      .expect(200);
+    expect(new URL(start.body.authorizationUrl).hostname).toBe(
+      "demo.myshopify.com",
+    );
+    db.oAuthState.findUnique.mockResolvedValue({
+      ...state(),
+      reconnectConnectionId: null,
+      connectorKey: "shopify",
+      encryptedClientCredentials: JSON.stringify(client),
+    });
+    const query =
+      "code=fixture&shop=demo.myshopify.com&state=" +
+      "x".repeat(43) +
+      "&timestamp=123";
+    const fetcher = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({ access_token: "token" }))
+      .mockResolvedValueOnce(
+        Response.json({ data: { shop: { id: "store-id", name: "Test" } } }),
+      );
+    vi.stubGlobal("fetch", fetcher);
+    await request(app)
+      .get(
+        "/connections/oauth/shopify/callback?" +
+          query +
+          "&hmac=" +
+          "a".repeat(64),
+      )
+      .expect(302);
+    expect(fetcher).not.toHaveBeenCalled();
+    db.appConnection.create.mockResolvedValue({ id });
+    const hmac = createHmac("sha256", client.clientSecret)
+      .update(query)
+      .digest("hex");
+    await request(app)
+      .get("/connections/oauth/shopify/callback?" + query + "&hmac=" + hmac)
+      .expect(302);
+    expect(
+      db.appConnection.create.mock.calls[0]![0].data.externalAccountId,
+    ).toBe("store-id");
+  });
+  it("uses Trello's request token and signed callback", async () => {
+    db.oAuthState.create.mockResolvedValue({ id: flowId });
+    const fetcher = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response("oauth_token=first&oauth_token_secret=secret"),
+      )
+      .mockResolvedValueOnce(
+        new Response("oauth_token=second&oauth_token_secret=other"),
+      )
+      .mockResolvedValueOnce(Response.json({ id: "member", username: "test" }));
+    vi.stubGlobal("fetch", fetcher);
+    const client = { clientId: "app", clientSecret: "test-secret" };
+    const start = await request(app)
+      .post("/connections/oauth/trello/start")
+      .send(client)
+      .expect(200);
+    expect(
+      new URL(start.body.authorizationUrl).searchParams.get("oauth_token"),
+    ).toBe("first");
+    const saved = db.oAuthState.create.mock.calls[0]![0].data;
+    db.oAuthState.findUnique.mockResolvedValue({
+      ...state(),
+      ...saved,
+      reconnectConnectionId: null,
+    });
+    db.appConnection.create.mockResolvedValue({ id });
+    await request(app)
+      .get(
+        "/connections/oauth/trello/callback?state=" +
+          "x".repeat(43) +
+          "&oauth_token=first&oauth_verifier=verifier",
+      )
+      .expect(302);
+    expect(
+      db.appConnection.create.mock.calls[0]![0].data.externalAccountId,
+    ).toBe("member");
+  });
+  it("validates the WooCommerce grant before saving it", async () => {
+    vi.stubEnv("WOOCOMMERCE_STORE_URL", "https://store.example.invalid");
+    db.oAuthState.create.mockResolvedValue({ id: flowId });
+    const res = await request(app)
+      .post("/connections/oauth/woocommerce/start")
+      .send({})
+      .expect(200);
+    const url = new URL(res.body.authorizationUrl);
+    expect(url.hostname).toBe("store.example.invalid");
+    db.oAuthState.findUnique.mockResolvedValue({
+      ...state(),
+      connectorKey: "woocommerce",
+      reconnectConnectionId: null,
+    });
+    db.appConnection.create.mockResolvedValue({ id });
+    const fetcher = vi.fn().mockResolvedValue(Response.json([]));
+    vi.stubGlobal("fetch", fetcher);
+    await request(app)
+      .post("/connections/oauth/woocommerce/callback")
+      .send({
+        user_id: url.searchParams.get("user_id"),
+        consumer_key: "ck_fixture",
+        consumer_secret: "cs_fixture",
+      })
+      .expect(200);
+    expect(fetcher.mock.calls[0]![0].hostname).toBe("store.example.invalid");
+  });
+});
+
+it("blocks incomplete store and database setup without disclosing infrastructure", async () => {
+  vi.stubEnv("POSTGRES_CONNECTOR_HOST", "");
+  vi.stubEnv("MYSQL_CONNECTOR_HOST", "internal.example.invalid");
+  vi.stubEnv("SHOPIFY_SHOP", "invalid");
+  try {
+    const { body } = await request(app).get("/connections/catalog").expect(200);
+    const apps = body.connectors as Array<{ id: string; setupIssue?: string }>;
+    expect(apps.find((item) => item.id === "postgresql")?.setupIssue).toContain(
+      "PostgreSQL",
+    );
+    expect(
+      apps.find((item) => item.id === "mysql")?.setupIssue,
+    ).toBeUndefined();
+    expect(JSON.stringify(body)).not.toContain("internal.example.invalid");
+    await request(app)
+      .post("/connections/oauth/shopify/start")
+      .send({})
+      .expect(503);
+    expect(db.oAuthState.create).not.toHaveBeenCalled();
+    await request(app)
+      .post("/connections")
+      .send({
+        connectorKey: "postgresql",
+        name: "Reporting",
+        credentials: {
+          token: JSON.stringify({
+            user: "reader",
+            password: "fixture",
+            database: "reports",
+          }),
+        },
+      })
+      .expect(503);
+    expect(db.appConnection.create).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllEnvs();
+  }
 });

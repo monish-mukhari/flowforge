@@ -3,6 +3,9 @@
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
+import { changedSteps, type Version } from "../../../lib/version-history";
+import { WorkflowStore } from "../../../components/WorkflowStore";
+import { RunControls } from "../../../components/RunControls";
 import { RunExecution } from "../../../components/RunExecution";
 import { Select } from "../../../components/Select";
 import { DashboardShell } from "../../../components/DashboardShell";
@@ -21,9 +24,7 @@ export default function ZapDetails() {
   const [editing, setEditing] = useState(false);
   const [draftName, setDraftName] = useState("");
   const [draftDescription, setDraftDescription] = useState("");
-  const [versions, setVersions] = useState<
-    { id: string; version: number; publishedAt: string }[]
-  >([]);
+  const [versions, setVersions] = useState<Version[]>([]);
   const [runs, setRuns] = useState<WorkflowRun[]>([]);
   const [runSummary, setRunSummary] = useState<Record<string, number>>({});
   const [expandedRun, setExpandedRun] = useState<string | null>(null);
@@ -193,12 +194,58 @@ export default function ZapDetails() {
     }
   }
 
-  async function replayRun(runId: string) {
+  async function runNow() {
+    if (!zap?.publishedVersion) return;
+    const input = window.prompt(
+      "Enter trigger data as a JSON object for the published workflow.",
+      "{}",
+    );
+    if (input === null) return;
+    try {
+      const metadata = JSON.parse(input);
+      if (!metadata || typeof metadata !== "object" || Array.isArray(metadata))
+        throw new SyntaxError();
+      if (
+        !window.confirm(
+          "Run published version " +
+            zap.publishedVersion +
+            " now? This executes real actions, including any messages or payments.",
+        )
+      )
+        return;
+      setBusyAction("manual");
+      setError("");
+      const response = await api.post(`/api/v1/zap/${zapId}/runs/manual`, {
+        metadata,
+        version: zap.publishedVersion,
+      });
+      setRuns((current) => [response.data.run, ...current]);
+      setExpandedRun(response.data.run.id);
+    } catch (error) {
+      setError(
+        error instanceof SyntaxError
+          ? "Enter a valid JSON object."
+          : getErrorMessage(error),
+      );
+    } finally {
+      setBusyAction("");
+    }
+  }
+  async function replayRun(runId: string, resume = false) {
+    if (
+      !window.confirm(
+        resume
+          ? "Check whether the failed action already took effect. Resume here and run the remaining steps?"
+          : "Replay every step? This can repeat successful emails, payments and other writes.",
+      )
+    )
+      return;
     setBusyAction(`replay:${runId}`);
     setError("");
     try {
       const response = await api.post(
         `/api/v1/zap/${zapId}/runs/${runId}/replay`,
+        { mode: resume ? "resume" : "full" },
       );
       setRuns((current) => [response.data.run, ...current]);
       setExpandedRun(response.data.run.id);
@@ -334,6 +381,15 @@ export default function ZapDetails() {
                       className="button button-secondary text-sm"
                     >
                       Edit workflow
+                    </button>
+                  )}
+                  {canEdit && zap.status === "PUBLISHED" && (
+                    <button
+                      onClick={runNow}
+                      disabled={!!busyAction}
+                      className="button button-primary text-sm"
+                    >
+                      {busyAction === "manual" ? "Starting..." : "Run now"}
                     </button>
                   )}
                   {canEdit && zap.status === "PUBLISHED" && (
@@ -618,6 +674,8 @@ export default function ZapDetails() {
                     { value: "", label: "All runs" },
                     ...[
                       "QUEUED",
+                      "WAITING_APPROVAL",
+                      "CANCELLED",
                       "RUNNING",
                       "SUCCEEDED",
                       "FAILED",
@@ -672,18 +730,31 @@ export default function ZapDetails() {
                               {run.lastError}
                             </div>
                           )}
+                          {canEdit && <RunControls run={run} zapId={zapId} />}
                           <RunExecution run={run} />
                           {["FAILED", "DEAD_LETTER"].includes(run.status) && (
-                            <button
-                              type="button"
-                              onClick={() => replayRun(run.id)}
-                              disabled={busyAction === `replay:${run.id}`}
-                              className="button button-primary mt-4 disabled:opacity-50"
-                            >
-                              {busyAction === `replay:${run.id}`
-                                ? "Replaying…"
-                                : "Replay failed run"}
-                            </button>
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => replayRun(run.id, true)}
+                                disabled={busyAction === `replay:${run.id}`}
+                                className="button button-primary mt-4 disabled:opacity-50"
+                              >
+                                {busyAction === `replay:${run.id}`
+                                  ? "Replaying…"
+                                  : "Resume from failed step"}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => replayRun(run.id)}
+                                disabled={busyAction === `replay:${run.id}`}
+                                className="button button-secondary mt-4 disabled:opacity-50"
+                              >
+                                {busyAction === `replay:${run.id}`
+                                  ? "Replaying…"
+                                  : "Replay all steps"}
+                              </button>
+                            </>
                           )}
                         </div>
                       )}
@@ -692,16 +763,39 @@ export default function ZapDetails() {
                 </div>
               )}
             </section>
+            {canEdit && <WorkflowStore key={zap.id} id={zap.id} />}
             {versions.length > 0 && (
               <section className="card mt-8 p-5 sm:p-7">
                 <h2 className="text-xl font-medium">Published versions</h2>
                 <div className="mt-3 space-y-2">
-                  {versions.map((version) => (
+                  {versions.map((version, index) => (
                     <div
                       key={version.id}
                       className="flex justify-between rounded-lg bg-background px-3 py-2 text-sm"
                     >
-                      <span>Version {version.version}</span>
+                      <div>
+                        <strong>Version {version.version}</strong>
+                        {versions[index + 1] && version.definition && (
+                          <details className="my-2">
+                            <summary className="cursor-pointer">
+                              Compare with v{versions[index + 1]!.version}
+                            </summary>
+                            <p>
+                              {changedSteps(version, versions[index + 1]!).join(
+                                ", ",
+                              ) || "No changes"}
+                            </p>
+                          </details>
+                        )}
+                        {canEdit && (
+                          <Link
+                            className="text-accent-ink hover:underline"
+                            href={`/zap/create?restore=${zap.id}/${version.id}`}
+                          >
+                            Restore as new draft
+                          </Link>
+                        )}
+                      </div>
                       <span className="text-subtle">
                         {new Date(version.publishedAt).toLocaleString()}
                       </span>
@@ -776,6 +870,8 @@ function WorkflowStatus({ status }: { status: string }) {
 
 function RunStatus({ status }: { status: WorkflowRun["status"] }) {
   const styles: Record<WorkflowRun["status"], string> = {
+    WAITING_APPROVAL: "bg-warning-soft text-warning",
+    CANCELLED: "bg-surface-muted text-subtle",
     QUEUED: "bg-warning-soft text-warning",
     RUNNING: "bg-blue-100 text-blue-800",
     SUCCEEDED: "bg-success-soft text-success",

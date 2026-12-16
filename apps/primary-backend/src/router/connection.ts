@@ -1,3 +1,4 @@
+import { registerWooCallback } from "./connections/woo-callback";
 import { Router } from "express";
 import { registerConnectionCatalog } from "./connections/catalog";
 import { registerConnectionResources } from "./connections/resources";
@@ -12,5 +13,6 @@ registerConnectionResources(router);
 registerOAuthResult(router);
 registerConnectionManagement(router);
 registerOAuthStart(router);
+registerWooCallback(router);
 registerOAuthCallback(router);
 export const connectionRouter = router;

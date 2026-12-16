@@ -5,6 +5,8 @@ import { todoistDefinition } from "./providers/todoist/definition";
 import { telegramDefinition } from "./providers/telegram/definition";
 import { discordDefinition } from "./providers/discord/definition";
 import { notionDefinition } from "./providers/notion/definition";
+import { aiDefinitions } from "./providers/intelligence/definition";
+import { databaseDefinitions } from "./providers/database/definition";
 export const tokenDefinitions = [
   githubDefinition,
   linearDefinition,
@@ -12,6 +14,8 @@ export const tokenDefinitions = [
   telegramDefinition,
   discordDefinition,
   notionDefinition,
+  ...Object.values(aiDefinitions),
+  ...Object.values(databaseDefinitions),
 ] as const;
 export type TokenApp = (typeof tokenDefinitions)[number]["key"];
 export const tokenApps = tokenDefinitions.map((def) => def.key);

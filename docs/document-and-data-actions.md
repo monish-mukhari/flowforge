@@ -42,7 +42,7 @@ Previously saved internal-token connections continue to execute version 1 action
 New connections use OAuth. Create a new authorized connection to replace a legacy
 one; an unrelated public integration cannot be verified as the same legacy account.
 
-The actions are **Create page**, **Get page** and **Update page properties**.
+Alongside **Create page**, **Get page** and **Update page properties**, use **Search pages and data sources**, **Query data source**, **Read page content** and **Append paragraph**. List actions return items and a next cursor. Page content reads one level of blocks. Appending writes a single paragraph of up to 2,000 characters.
 Creation accepts a parent page ID or data source ID. Supply IDs rather than URLs.
 For a page parent, use its `title` property; for a data source, match that data
 source's property names and types. For example:
@@ -138,7 +138,14 @@ same workflow. Stores are isolated by workflow owner, workflow ID and store name
 The worker supplies owner/workflow IDs; they cannot be overridden in node fields.
 Editors of a shared workflow can use its store through the existing workflow
 test and publish permissions. They cannot reach another workflow's store by
-choosing its name. Duplicated/imported workflows start with separate empty stores.
+choosing its name. The owner can grant another owned workflow read access to
+one store in [Operations](operations-and-builder.md). Get then accepts the source
+workflow ID. Duplicated/imported workflows start with separate empty stores.
+
+Set can expire a record after a specified number of minutes. Expired keys are
+unavailable to reads and removed during cleanup. Increment preserves the expiry.
+CSV transfers just the store, key and value. Expiry does not erase historical
+write receipts, run output or copies made by other workflows.
 
 - Get returns `{found, value}`. Missing keys have `found: false, value: null`;
   stored JSON null has `found: true`.

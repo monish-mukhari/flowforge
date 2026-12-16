@@ -42,7 +42,13 @@ export async function exchangeGoogle(
   code: string,
   codeVerifier: string,
   client: OAuthClient,
-  provider: "google-sheets" | "gmail" | "google-drive",
+  provider:
+    | "google-sheets"
+    | "gmail"
+    | "google-drive"
+    | "google-calendar"
+    | "google-docs"
+    | "google-forms",
 ) {
   const response = await fetch(googleOAuth.tokenUrl, {
     signal: AbortSignal.timeout(10000),

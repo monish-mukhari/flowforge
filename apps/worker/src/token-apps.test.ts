@@ -23,6 +23,17 @@ vi.mock("@repo/db/connection-crypto", () => ({
 }));
 const connectionId = "00000000-0000-4000-8000-000000000001";
 const tokens = {
+  mysql: "fixture",
+  postgresql: "fixture",
+  anthropic: "fixture-key",
+  groq: "fixture-key",
+  mistral: "fixture-key",
+  ollama: "fixture-key",
+  openrouter: "fixture-key",
+  elevenlabs: "fixture-key",
+  deepgram: "fixture-key",
+  pinecone: "fixture-key",
+  qdrant: "fixture-key",
   notion: "fixture-key",
   github: "fixture-key",
   linear: "fixture-key",
@@ -320,7 +331,7 @@ it.each(cases)(
       expect(options.headers.Authorization).toBe("Bearer fixture-key");
   },
 );
-it.each(tokenApps)(
+it.each(tokenApps.filter((key) => key !== "postgresql" && key !== "mysql"))(
   "checks %s credentials without sending a message or creating a record",
   async (app) => {
     vi.stubGlobal("fetch", request);
@@ -334,7 +345,13 @@ it.each(tokenApps)(
         result: { id: 1 },
       }),
     );
-    await testTokenConnection(app, tokens[app]);
+    if (app === "qdrant")
+      vi.stubEnv("QDRANT_CLOUD_URL", "https://example.cloud.qdrant.io");
+    try {
+      await testTokenConnection(app, tokens[app]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
     const [, options] = request.mock.calls[0]!;
     if (app === "linear")
       expect(JSON.parse(options.body).query).toContain("viewer");
@@ -365,3 +382,59 @@ it("hides credentials and prevents automatic retries on ambiguous writes", async
   expect(error.code).toBe("PROVIDER_WRITE_UNCERTAIN");
   expect(error.message).not.toContain("fixture-key");
 });
+
+it.each([
+  [
+    "github",
+    "repositories",
+    {},
+    [{ id: 1, full_name: "demo/project", html_url: "fixture" }],
+    { items: [{ id: 1, name: "demo/project", url: "fixture" }] },
+  ],
+  [
+    "linear",
+    "issues",
+    {},
+    { data: { issues: { nodes: [{ id: "123" }] } } },
+    { items: [{ id: "123" }] },
+  ],
+  [
+    "discord",
+    "channel",
+    {},
+    { channel_id: "123", guild_id: "456", name: "channel", token: "hidden" },
+    { channelId: "123", guildId: "456", name: "channel" },
+  ],
+  [
+    "telegram",
+    "member_count",
+    { chatId: "123" },
+    { ok: true, result: 14 },
+    { count: 14 },
+  ],
+  [
+    "todoist",
+    "projects",
+    {},
+    { results: [{ id: "5", name: "Inbox" }] },
+    { items: [{ id: "5", name: "Inbox" }] },
+  ],
+  [
+    "notion",
+    "get_block",
+    { pageId: connectionId },
+    {
+      id: "b1",
+      type: "paragraph",
+      has_children: true,
+      paragraph: { rich_text: [{ plain_text: "test" }] },
+    },
+    { id: "b1", type: "paragraph", hasChildren: true, text: "test" },
+  ],
+] as [TokenApp, string, Record<string, string>, unknown, unknown][])(
+  "reads %s resources without returning credentials",
+  async (app, event, fields, data, result) => {
+    request.mockResolvedValue(Response.json(data));
+    expect(await run(app, event, fields)).toEqual(result);
+  },
+);

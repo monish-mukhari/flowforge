@@ -1,3 +1,4 @@
+import { verifySecondFactor } from "./security";
 import { Router } from "express";
 import { SigninSchema } from "../../types";
 import prisma from "@repo/db/client";
@@ -39,6 +40,7 @@ export function registerSessions(router: Router) {
           where: { id: user.id },
           data: { passwordHash: await hashPassword(data.password) },
         });
+      await verifySecondFactor(user.id, req.body.otp);
       await createSession(res, user.id);
       return res.json({
         user: { id: user.id, name: user.name, email: user.email },

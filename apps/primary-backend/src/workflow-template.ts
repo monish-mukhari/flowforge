@@ -57,6 +57,7 @@ export function templateDefinition(source: {
   trigger: { triggerId: string; metadata: Prisma.JsonValue } | null;
   actions: {
     actionId: string;
+    editor?: Prisma.JsonValue;
     metadata: Prisma.JsonValue;
     sortingOrder: number;
   }[];
@@ -74,6 +75,9 @@ export function templateDefinition(source: {
       .sort((a, b) => a.sortingOrder - b.sortingOrder)
       .map((action) => ({
         id: action.actionId,
+        ...((action.editor as { disabled?: boolean } | null)?.disabled === true
+          ? { disabled: true }
+          : {}),
         metadata: templateMetadata(action.metadata),
       })),
   } satisfies Prisma.InputJsonObject;

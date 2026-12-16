@@ -114,5 +114,209 @@
     "provider": "Notion",
     "source": "https://www.notion.com/front-static/logo-ios.png",
     "guidelines": "https://notion.notion.site/Notion-Trademark-Usage-Guidelines-9826313c686a4f6e9d8a48347162714b"
+  },
+  "google-docs.png": {
+    "provider": "Google",
+    "source": "https://www.gstatic.com/images/branding/product/2x/docs_2020q4_48dp.png"
+  },
+  "google-calendar.png": {
+    "provider": "Google",
+    "source": "https://www.gstatic.com/images/branding/product/2x/calendar_2020q4_48dp.png"
+  },
+  "google-forms.png": {
+    "provider": "Google",
+    "source": "https://www.gstatic.com/images/branding/product/2x/forms_2020q4_48dp.png"
+  },
+  "outlook.svg": {
+    "provider": "Simple Icons Collaborators",
+    "source": "https://raw.githubusercontent.com/iconify/icon-sets/master/json/simple-icons.json",
+    "icon": "microsoftoutlook",
+    "license": "https://github.com/simple-icons/simple-icons/blob/develop/LICENSE.md"
+  },
+  "excel.svg": {
+    "provider": "Simple Icons Collaborators",
+    "source": "https://raw.githubusercontent.com/iconify/icon-sets/master/json/simple-icons.json",
+    "icon": "microsoftexcel",
+    "license": "https://github.com/simple-icons/simple-icons/blob/develop/LICENSE.md"
+  },
+  "teams.svg": {
+    "provider": "Gil Barbara",
+    "source": "https://raw.githubusercontent.com/iconify/icon-sets/master/json/logos.json",
+    "icon": "microsoft-teams",
+    "license": "https://raw.githubusercontent.com/gilbarbara/logos/master/LICENSE.txt"
+  },
+  "onedrive.svg": {
+    "provider": "Gil Barbara",
+    "source": "https://raw.githubusercontent.com/iconify/icon-sets/master/json/logos.json",
+    "icon": "microsoft-onedrive",
+    "license": "https://raw.githubusercontent.com/gilbarbara/logos/master/LICENSE.txt"
+  },
+  "airtable.svg": {
+    "provider": "Gil Barbara",
+    "source": "https://raw.githubusercontent.com/iconify/icon-sets/master/json/logos.json",
+    "icon": "airtable",
+    "license": "https://raw.githubusercontent.com/gilbarbara/logos/master/LICENSE.txt"
+  },
+  "asana.svg": {
+    "provider": "Gil Barbara",
+    "source": "https://raw.githubusercontent.com/iconify/icon-sets/master/json/logos.json",
+    "icon": "asana-icon",
+    "license": "https://raw.githubusercontent.com/gilbarbara/logos/master/LICENSE.txt"
+  },
+  "clickup.svg": {
+    "provider": "Gil Barbara",
+    "source": "https://raw.githubusercontent.com/iconify/icon-sets/master/json/logos.json",
+    "icon": "clickup-icon",
+    "license": "https://raw.githubusercontent.com/gilbarbara/logos/master/LICENSE.txt"
+  },
+  "gitlab.svg": {
+    "provider": "Gil Barbara",
+    "source": "https://raw.githubusercontent.com/iconify/icon-sets/master/json/logos.json",
+    "icon": "gitlab-icon",
+    "license": "https://raw.githubusercontent.com/gilbarbara/logos/master/LICENSE.txt"
+  },
+  "dropbox.svg": {
+    "provider": "Gil Barbara",
+    "source": "https://raw.githubusercontent.com/iconify/icon-sets/master/json/logos.json",
+    "icon": "dropbox",
+    "license": "https://raw.githubusercontent.com/gilbarbara/logos/master/LICENSE.txt"
+  },
+  "calendly.svg": {
+    "provider": "Simple Icons Collaborators",
+    "source": "https://raw.githubusercontent.com/iconify/icon-sets/master/json/simple-icons.json",
+    "icon": "calendly",
+    "license": "https://github.com/simple-icons/simple-icons/blob/develop/LICENSE.md"
+  },
+  "stripe.svg": {
+    "provider": "Simple Icons Collaborators",
+    "source": "https://raw.githubusercontent.com/iconify/icon-sets/master/json/simple-icons.json",
+    "icon": "stripe",
+    "license": "https://github.com/simple-icons/simple-icons/blob/develop/LICENSE.md"
+  },
+  "hubspot.svg": {
+    "provider": "Simple Icons Collaborators",
+    "source": "https://raw.githubusercontent.com/iconify/icon-sets/master/json/simple-icons.json",
+    "icon": "hubspot",
+    "license": "https://github.com/simple-icons/simple-icons/blob/develop/LICENSE.md"
+  },
+  "wordpress.svg": {
+    "provider": "Gil Barbara",
+    "source": "https://raw.githubusercontent.com/iconify/icon-sets/master/json/logos.json",
+    "icon": "wordpress-icon",
+    "license": "https://raw.githubusercontent.com/gilbarbara/logos/master/LICENSE.txt"
+  },
+  "jira.svg": {
+    "provider": "Gil Barbara",
+    "source": "https://raw.githubusercontent.com/iconify/icon-sets/master/json/logos.json",
+    "icon": "jira",
+    "license": "https://raw.githubusercontent.com/gilbarbara/logos/master/LICENSE.txt"
+  },
+  "mailchimp.svg": {
+    "provider": "Gil Barbara",
+    "source": "https://raw.githubusercontent.com/iconify/icon-sets/master/json/logos.json",
+    "icon": "mailchimp-icon",
+    "license": "https://raw.githubusercontent.com/gilbarbara/logos/master/LICENSE.txt"
+  },
+  "razorpay.svg": {
+    "provider": "Simple Icons Collaborators",
+    "source": "https://raw.githubusercontent.com/iconify/icon-sets/master/json/simple-icons.json",
+    "icon": "razorpay",
+    "license": "https://github.com/simple-icons/simple-icons/blob/develop/LICENSE.md"
+  },
+  "whatsapp.svg": {
+    "provider": "Gil Barbara",
+    "source": "https://raw.githubusercontent.com/iconify/icon-sets/master/json/logos.json",
+    "icon": "whatsapp-icon",
+    "license": "https://raw.githubusercontent.com/gilbarbara/logos/master/LICENSE.txt"
+  },
+  "anthropic.svg": {
+    "provider": "Gil Barbara",
+    "source": "https://raw.githubusercontent.com/iconify/icon-sets/master/json/logos.json",
+    "icon": "anthropic-icon",
+    "license": "https://raw.githubusercontent.com/gilbarbara/logos/master/LICENSE.txt"
+  },
+  "groq.svg": {
+    "provider": "Gil Barbara",
+    "source": "https://raw.githubusercontent.com/iconify/icon-sets/master/json/logos.json",
+    "icon": "groq",
+    "license": "https://raw.githubusercontent.com/gilbarbara/logos/master/LICENSE.txt"
+  },
+  "mistral.svg": {
+    "provider": "Gil Barbara",
+    "source": "https://raw.githubusercontent.com/iconify/icon-sets/master/json/logos.json",
+    "icon": "mistral-ai-icon",
+    "license": "https://raw.githubusercontent.com/gilbarbara/logos/master/LICENSE.txt"
+  },
+  "ollama.svg": {
+    "provider": "Gil Barbara",
+    "source": "https://raw.githubusercontent.com/iconify/icon-sets/master/json/logos.json",
+    "icon": "ollama",
+    "license": "https://raw.githubusercontent.com/gilbarbara/logos/master/LICENSE.txt"
+  },
+  "openrouter.svg": {
+    "provider": "Gil Barbara",
+    "source": "https://raw.githubusercontent.com/iconify/icon-sets/master/json/logos.json",
+    "icon": "openrouter-icon",
+    "license": "https://raw.githubusercontent.com/gilbarbara/logos/master/LICENSE.txt"
+  },
+  "elevenlabs.svg": {
+    "provider": "Gil Barbara",
+    "source": "https://raw.githubusercontent.com/iconify/icon-sets/master/json/logos.json",
+    "icon": "elevenlabs-icon",
+    "license": "https://raw.githubusercontent.com/gilbarbara/logos/master/LICENSE.txt"
+  },
+  "deepgram.svg": {
+    "provider": "Gil Barbara",
+    "source": "https://raw.githubusercontent.com/iconify/icon-sets/master/json/logos.json",
+    "icon": "deepgram-icon",
+    "license": "https://raw.githubusercontent.com/gilbarbara/logos/master/LICENSE.txt"
+  },
+  "pinecone.svg": {
+    "provider": "Gil Barbara",
+    "source": "https://raw.githubusercontent.com/iconify/icon-sets/master/json/logos.json",
+    "icon": "pinecone-icon",
+    "license": "https://raw.githubusercontent.com/gilbarbara/logos/master/LICENSE.txt"
+  },
+  "qdrant.svg": {
+    "provider": "Gil Barbara",
+    "source": "https://raw.githubusercontent.com/iconify/icon-sets/master/json/logos.json",
+    "icon": "qdrant-icon",
+    "license": "https://raw.githubusercontent.com/gilbarbara/logos/master/LICENSE.txt"
+  },
+  "supabase.svg": {
+    "provider": "Simple Icons Collaborators",
+    "source": "https://raw.githubusercontent.com/iconify/icon-sets/master/json/simple-icons.json",
+    "icon": "supabase",
+    "license": "https://github.com/simple-icons/simple-icons/blob/develop/LICENSE.md"
+  },
+  "trello.svg": {
+    "provider": "Gil Barbara",
+    "source": "https://raw.githubusercontent.com/iconify/icon-sets/master/json/logos.json",
+    "icon": "trello",
+    "license": "https://raw.githubusercontent.com/gilbarbara/logos/master/LICENSE.txt"
+  },
+  "shopify.svg": {
+    "provider": "Gil Barbara",
+    "source": "https://raw.githubusercontent.com/iconify/icon-sets/master/json/logos.json",
+    "icon": "shopify",
+    "license": "https://raw.githubusercontent.com/gilbarbara/logos/master/LICENSE.txt"
+  },
+  "woocommerce.svg": {
+    "provider": "Gil Barbara",
+    "source": "https://raw.githubusercontent.com/iconify/icon-sets/master/json/logos.json",
+    "icon": "woocommerce-icon",
+    "license": "https://raw.githubusercontent.com/gilbarbara/logos/master/LICENSE.txt"
+  },
+  "postgresql.svg": {
+    "provider": "Gil Barbara",
+    "source": "https://raw.githubusercontent.com/iconify/icon-sets/master/json/logos.json",
+    "icon": "postgresql",
+    "license": "https://raw.githubusercontent.com/gilbarbara/logos/master/LICENSE.txt"
+  },
+  "mysql.svg": {
+    "provider": "Gil Barbara",
+    "source": "https://raw.githubusercontent.com/iconify/icon-sets/master/json/logos.json",
+    "icon": "mysql",
+    "license": "https://raw.githubusercontent.com/gilbarbara/logos/master/LICENSE.txt"
   }
 }

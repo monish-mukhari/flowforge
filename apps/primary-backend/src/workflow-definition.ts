@@ -1,3 +1,4 @@
+import { flowPaths } from "@repo/connectors/catalog";
 import { z } from "zod";
 import type { Prisma } from "@prisma/client";
 import { HttpError } from "./errors";
@@ -71,6 +72,7 @@ type DefinitionSource = {
   trigger: { triggerId: string; metadata: Prisma.JsonValue } | null;
   actions: Array<{
     actionId: string;
+    editor?: Prisma.JsonValue;
     metadata: Prisma.JsonValue;
     sortingOrder: number;
   }>;
@@ -89,8 +91,38 @@ export function createDefinitionSnapshot(workflow: DefinitionSource) {
       "WORKFLOW_TRIGGER_REQUIRED",
       "Workflow must have a trigger before it can be published",
     );
+  // Publish an inert placeholder so later step references keep their positions.
+  const executable = workflow.actions.map((action) => {
+    if ((action.editor as { disabled?: boolean } | null)?.disabled !== true)
+      return action;
+    if (action.actionId === "flow-control")
+      throw new HttpError(
+        400,
+        "FLOW_REQUIRED",
+        "Flow control markers cannot be disabled.",
+      );
+    return {
+      ...action,
+      actionId: "flow-control",
+      metadata: { event: "disabled" },
+    };
+  });
+  try {
+    flowPaths(
+      executable.map((a) => ({
+        actionType: a.actionId,
+        input: a.metadata,
+      })),
+    );
+  } catch (error) {
+    throw new HttpError(
+      400,
+      "INVALID_FLOW",
+      error instanceof Error ? error.message : "Check workflow paths.",
+    );
+  }
   validateConnectorConfiguration(
-    workflow.actions.map((action) => ({
+    executable.map((action) => ({
       availableActionId: action.actionId,
       actionMetadata: action.metadata as Record<string, unknown>,
     })),
@@ -105,7 +137,7 @@ export function createDefinitionSnapshot(workflow: DefinitionSource) {
         workflow.trigger.metadata,
       ) as Prisma.InputJsonValue,
     },
-    actions: workflow.actions.map((action) => ({
+    actions: executable.map((action) => ({
       availableActionId: action.actionId,
       connectorVersion: connectorContract(action.actionId)?.version ?? 1,
       actionMetadata:

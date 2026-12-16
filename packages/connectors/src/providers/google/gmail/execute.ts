@@ -65,6 +65,7 @@ export async function executeGmailAction(
   idempotencyKey: string,
 ): Promise<unknown> {
   const event = metadata.event;
+  if (event === "profile") return client.request("profile", "GET");
   const messagePath = () => `messages/${identifier(metadata.messageId!)}`;
   const threadPath = () => `threads/${identifier(metadata.threadId!)}`;
   if (event === "add_label" || event === "remove_label")

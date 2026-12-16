@@ -21,6 +21,8 @@ enum ZapStatus {
 }
 
 enum ZapRunStatus {
+  WAITING_APPROVAL
+  CANCELLED
   QUEUED
   RUNNING
   SUCCEEDED
@@ -29,6 +31,7 @@ enum ZapRunStatus {
 }
 
 enum RunStepStatus {
+  SKIPPED
   PENDING
   RUNNING
   RETRY_SCHEDULED
@@ -45,6 +48,9 @@ enum RunAttemptStatus {
 }
 
 model User {
+  security AccountSecurity?
+  readKeys ReadKey[]
+
   id                      Int                      @id @default(autoincrement())
   name                    String
   email                   String                   @unique
@@ -77,6 +83,8 @@ model User {
 }
 
 model DataStoreEntry {
+  expiresAt DateTime?
+  @@index([expiresAt])
   userId Int
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
   workflowId String
@@ -217,6 +225,15 @@ model PasswordResetToken {
 }
 
 model Zap {
+  folder String?
+  tags String[] @default([])
+  retentionDays Int?
+  notifyFailures Boolean @default(false)
+  manualRole String @default("EDITOR")
+  dailyLimit Int?
+  storeReaders StoreGrant[] @relation("source")
+  storeSources StoreGrant[] @relation("reader")
+
   dataStoreEntries DataStoreEntry[]
   dataStoreWrites DataStoreWrite[]
   id               String               @id @default(uuid())
@@ -371,6 +388,7 @@ model AvailableTrigger {
 }
 
 model Action {
+  editor Json @default("{}")
   id           String          @id @default(uuid())
   zapId        String          @map("zap_id")
   zap          Zap             @relation(fields: [zapId], references: [id], onDelete: Cascade)
@@ -540,6 +558,8 @@ model OAuthState {
 }
 
 model ZapRun {
+  purgedAt DateTime?
+  alertSentAt DateTime?
   isTest             Boolean          @default(false) @map("is_test")
   testContext        Json?            @map("test_context")
   id                 String           @id @default(uuid())
@@ -588,6 +608,9 @@ model RunNotification {
 }
 
 model ZapRunStep {
+  sourceOrder Int? @map("source_order")
+  loopOrder Int? @map("loop_order")
+  iteration Int?
   id               String          @id @default(uuid())
   zapRunId         String          @map("zap_run_id")
   zapRun           ZapRun          @relation(fields: [zapRunId], references: [id], onDelete: Cascade)
@@ -641,4 +664,34 @@ model ZapRunOutbox {
   createdAt   DateTime @default(now()) @map("created_at")
 
   @@index([availableAt, createdAt])
+}
+
+model AccountSecurity {
+  userId Int @id
+  user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+  otp String?
+  pendingOtp String?
+  pendingUntil DateTime?
+  lastCounter BigInt?
+  googleSubject String? @unique
+}
+
+model ReadKey {
+  id String @id @default(uuid())
+  userId Int
+  user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+  name String
+  digest String @unique
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+  @@index([userId])
+}
+
+model StoreGrant {
+  sourceId String
+  source Zap @relation("source",fields:[sourceId],references:[id],onDelete:Cascade)
+  readerId String
+  reader Zap @relation("reader",fields:[readerId],references:[id],onDelete:Cascade)
+  namespace String
+  @@id([sourceId,readerId,namespace])
 }

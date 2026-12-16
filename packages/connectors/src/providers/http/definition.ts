@@ -22,10 +22,12 @@ export const httpDefinition: ConnectorDefinition = {
       label: "Method",
       type: "select",
       required: true,
-      options: ["GET", "POST", "PUT", "PATCH", "DELETE"].map((value) => ({
-        label: value,
-        value,
-      })),
+      options: ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"].map(
+        (value) => ({
+          label: value,
+          value,
+        }),
+      ),
     },
     {
       key: "url",
@@ -50,7 +52,7 @@ export const httpDefinition: ConnectorDefinition = {
   schema: z
     .object({
       connectionId: optionalConnectionId,
-      method: z.enum(["GET", "POST", "PUT", "PATCH", "DELETE"]),
+      method: z.enum(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"]),
       url: template,
       headers: z.string().max(20_000).optional(),
       body: z.string().max(100_000).optional(),

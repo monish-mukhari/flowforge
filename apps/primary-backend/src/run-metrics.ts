@@ -21,7 +21,9 @@ export function calculateRunMetrics(runs: MetricRun[]) {
     total: runs.length,
     successful,
     failed,
-    active: runs.length - terminal.length,
+    active: runs.filter((r) =>
+      ["QUEUED", "RUNNING", "WAITING_APPROVAL"].includes(r.status),
+    ).length,
     successRate: terminal.length
       ? Math.round((successful / terminal.length) * 1000) / 10
       : null,

@@ -14,7 +14,11 @@ export const SignupSchema = z
   })
   .strict();
 export const SigninSchema = z
-  .object({ username: email, password: z.string().min(1).max(128) })
+  .object({
+    username: email,
+    password: z.string().min(1).max(128),
+    otp: z.string().max(6).optional(),
+  })
   .strict();
 export const TokenSchema = z
   .object({ token: z.string().min(20).max(512) })
@@ -42,11 +46,21 @@ export const ChangePasswordSchema = z
 const metadata = z.record(z.string(), z.unknown()).default({});
 const workflowName = z.string().trim().min(1).max(120);
 const workflowDescription = z.string().trim().max(1000).nullable();
-const workflowAction = z
+export const workflowAction = z
   .object({
     id: z.string().uuid().optional(),
     availableActionId: z.string().min(1).max(100),
     actionMetadata: metadata.optional(),
+    editor: z
+      .object({
+        label: z.string().max(80).optional(),
+        note: z.string().max(1000).optional(),
+        disabled: z.boolean().optional(),
+        x: z.number().min(0).max(5000).optional(),
+        y: z.number().min(0).max(5000).optional(),
+      })
+      .strict()
+      .optional(),
   })
   .strict();
 export const ZapCreateSchema = z

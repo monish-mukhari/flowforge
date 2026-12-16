@@ -39,6 +39,34 @@ describe.skipIf(process.env.DATA_STORE_DB_TESTS !== "true")(
       if (userId) await db.user.delete({ where: { id: userId } });
     });
     afterAll(() => db.$disconnect());
+    it("expires values, enforces explicit sharing and denies reads after revocation", async () => {
+      await execute(command("set", { value: 5, ttlMinutes: 10 }));
+      const grant = {
+        readerId: otherWorkflowId,
+        sourceId: workflowId,
+        namespace: "test",
+      };
+      const shared = () =>
+        execute(
+          command("get", { sourceId: workflowId }),
+          randomUUID(),
+          userId,
+          otherWorkflowId,
+        );
+      await expect(shared()).rejects.toThrow("not granted");
+      await db.storeGrant.create({ data: grant });
+      expect(await shared()).toEqual({ found: true, value: 5 });
+      await db.dataStoreEntry.updateMany({
+        where: { workflowId },
+        data: { expiresAt: new Date(0) },
+      });
+      expect(await shared()).toEqual({ found: false, value: null });
+      expect(await execute(command("increment", { amount: 2 }))).toEqual({
+        value: 2,
+      });
+      await db.storeGrant.deleteMany({ where: grant });
+      await expect(shared()).rejects.toThrow("not granted");
+    });
     it("persists typed JSON and isolates owners, workflows and namespaces", async () => {
       await execute(
         command("set", { value: { active: false, count: 0, nested: [null] } }),

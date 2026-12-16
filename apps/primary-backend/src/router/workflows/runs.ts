@@ -1,3 +1,6 @@
+import { restartPlan } from "../../replay-plan";
+import { queuedSteps } from "@repo/db/queued-steps";
+import { resumeStage } from "../../resume-run";
 import { Router } from "express";
 import { randomUUID } from "node:crypto";
 import type { Prisma } from "@prisma/client";
@@ -8,14 +11,42 @@ import { authMiddleware } from "../../middleware";
 import { ZapIdSchema } from "../../types";
 import { redactRun } from "../../run-redaction";
 import { calculateRunMetrics } from "../../run-metrics";
-import { findOwnedWorkflow } from "./access";
+import { findOwnedWorkflow, requireWorkflowAccess, roleRank } from "./access";
 
+async function executableWorkflow(userId: number, zapId: string) {
+  const { workflow, accessRole } = await requireWorkflowAccess(
+    userId,
+    zapId,
+    "VIEWER",
+  );
+  const minimum =
+    workflow.manualRole === "ADMIN"
+      ? "ADMIN"
+      : workflow.manualRole === "OWNER"
+        ? "OWNER"
+        : "EDITOR";
+  if (roleRank[accessRole] < roleRank[minimum])
+    throw new HttpError(
+      403,
+      "WORKFLOW_ROLE_REQUIRED",
+      "You cannot start this workflow manually.",
+    );
+  return workflow;
+}
 const runListQuerySchema = z
   .object({
     page: z.coerce.number().int().min(1).default(1),
     pageSize: z.coerce.number().int().min(1).max(50).default(10),
     status: z
-      .enum(["QUEUED", "RUNNING", "SUCCEEDED", "FAILED", "DEAD_LETTER"])
+      .enum([
+        "QUEUED",
+        "WAITING_APPROVAL",
+        "CANCELLED",
+        "RUNNING",
+        "SUCCEEDED",
+        "FAILED",
+        "DEAD_LETTER",
+      ])
       .optional(),
     workflowId: z.string().uuid().optional(),
     search: z.string().trim().max(120).optional(),
@@ -314,12 +345,71 @@ export function registerWorkflowRuns(router: Router) {
   );
 
   router.post(
+    "/:zapId/runs/manual",
+    authMiddleware,
+    asyncRoute(async (req, res) => {
+      const { zapId } = ZapIdSchema.parse(req.params);
+      const workflow = await executableWorkflow(req.userId!, zapId);
+      const { metadata, version } = z
+        .object({
+          metadata: z.record(z.string(), z.unknown()),
+          version: z.number().int().positive(),
+        })
+        .strict()
+        .parse(req.body);
+      if (
+        workflow.status !== "PUBLISHED" ||
+        workflow.publishedVersion !== version
+      )
+        throw new HttpError(
+          409,
+          "VERSION_CHANGED",
+          "Refresh and choose the current published version.",
+        );
+      const published = await prisma.workflowVersion.findUnique({
+        where: { zapId_version: { zapId, version } },
+      });
+      if (!published)
+        throw new HttpError(
+          409,
+          "NO_VERSION",
+          "Publish a workflow before running it.",
+        );
+      const { actions } = replaySnapshotSchema.parse(published.definition);
+      if (!actions.length)
+        throw new HttpError(
+          409,
+          "NO_ACTIONS",
+          "Publish a workflow with actions.",
+        );
+      const id = randomUUID();
+      const run = await prisma.zapRun.create({
+        data: {
+          id,
+          zapId,
+          workflowVersionId: published.id,
+          definitionSnapshot: published.definition as Prisma.InputJsonValue,
+          metadata: metadata as Prisma.InputJsonValue,
+          ...queuedSteps(actions, id),
+        },
+        include: {
+          steps: {
+            orderBy: { sortingOrder: "asc" },
+            include: { attempts: true },
+          },
+        },
+      });
+      return res.status(202).json({ run: redactRun(run) });
+    }),
+  );
+
+  router.post(
     "/:zapId/runs/:runId/replay",
     authMiddleware,
     asyncRoute(async (req, res) => {
       const userId = req.userId!;
       const { zapId, runId } = runParamsSchema.parse(req.params);
-      await findOwnedWorkflow(userId, zapId);
+      await executableWorkflow(userId, zapId);
       const source = await prisma.zapRun.findFirst({
         where: { id: runId, zapId },
         include: { steps: { orderBy: { sortingOrder: "asc" } } },
@@ -338,28 +428,46 @@ export function registerWorkflowRuns(router: Router) {
           "RUN_NOT_REPLAYABLE",
           "This run has no saved execution snapshot",
         );
-      if (!["FAILED", "DEAD_LETTER"].includes(source.status))
+      const snapshot = replaySnapshotSchema.parse(source.definitionSnapshot);
+      const { mode, stepId } = z
+        .object({
+          mode: z.enum(["full", "resume", "from"]).default("full"),
+          stepId: z.string().uuid().optional(),
+        })
+        .strict()
+        .parse(req.body ?? {});
+      const partial = mode !== "full";
+      if (
+        !["FAILED", "DEAD_LETTER"].includes(source.status) &&
+        !(mode === "from" && source.status === "SUCCEEDED")
+      )
         throw new HttpError(
           409,
           "RUN_NOT_FAILED",
-          "Only failed or dead-letter runs can be replayed",
+          "Select a completed run or replay a failed run.",
         );
-      const snapshot = replaySnapshotSchema.parse(source.definitionSnapshot);
-      const actions = source.steps.length
-        ? source.steps.map((step) => ({
-            sortingOrder: step.sortingOrder,
-            actionType: step.actionType,
-            connectorVersion: step.connectorVersion,
-            input: step.input,
-            maxAttempts: step.maxAttempts,
-          }))
-        : snapshot.actions.map((action) => ({
-            sortingOrder: action.sortingOrder,
-            actionType: action.availableActionId,
-            connectorVersion: action.connectorVersion,
-            input: action.actionMetadata as Prisma.InputJsonValue,
-            maxAttempts: 3,
-          }));
+      const restart =
+        mode === "from" ? restartPlan(source.steps, stepId) : undefined;
+      const stage =
+        restart?.stage ?? (mode === "resume" ? resumeStage(source.steps) : 0);
+      const checkpoints = restart?.steps ?? source.steps;
+      const actions =
+        source.steps.length &&
+        (partial || !source.steps.some((s) => s.iteration !== null))
+          ? checkpoints.map((step) => ({
+              sortingOrder: step.sortingOrder,
+              actionType: step.actionType,
+              connectorVersion: step.connectorVersion,
+              input: step.input,
+              maxAttempts: step.maxAttempts,
+            }))
+          : snapshot.actions.map((action) => ({
+              sortingOrder: action.sortingOrder,
+              actionType: action.availableActionId,
+              connectorVersion: action.connectorVersion,
+              input: action.actionMetadata as Prisma.InputJsonValue,
+              maxAttempts: 3,
+            }));
       const replayId = randomUUID();
       const replay = await prisma.zapRun.create({
         data: {
@@ -371,18 +479,47 @@ export function registerWorkflowRuns(router: Router) {
           metadata: source.metadata as Prisma.InputJsonValue,
           replayOfId: source.id,
           steps: {
-            create: actions.map((action) => ({
-              sortingOrder: action.sortingOrder,
-              actionType: action.actionType,
-              connectorVersion: action.connectorVersion,
-              input: action.input as Prisma.InputJsonValue,
-              maxAttempts: action.maxAttempts,
-              idempotencyKey: `${replayId}:${action.sortingOrder}`,
-            })),
+            create: actions.map((action, index) => {
+              const original = checkpoints[index];
+              const preserve =
+                partial &&
+                original &&
+                (index < stage ||
+                  (restart
+                    ? restart.skip.has(index)
+                    : original.status === "SKIPPED"));
+              return {
+                ...(partial && original
+                  ? {
+                      sourceOrder: original.sourceOrder,
+                      loopOrder: original.loopOrder,
+                      iteration: original.iteration,
+                    }
+                  : {}),
+                ...(preserve
+                  ? {
+                      status: original.status,
+                      output: original.output ?? undefined,
+                      completedAt: original.completedAt,
+                    }
+                  : {}),
+                sortingOrder: action.sortingOrder,
+                actionType: action.actionType,
+                connectorVersion: action.connectorVersion,
+                input: action.input as Prisma.InputJsonValue,
+                maxAttempts: action.maxAttempts,
+                idempotencyKey: `${replayId}:${action.sortingOrder}`,
+              };
+            }),
           },
-          zapRunOutbox: { create: { stage: 0 } },
+          zapRunOutbox: { create: { stage } },
         },
-        include: { steps: { orderBy: { sortingOrder: "asc" } } },
+        include: {
+          steps: {
+            orderBy: { sortingOrder: "asc" },
+            include: { attempts: true },
+          },
+        },
       });
       return res.status(202).json({ run: redactRun(replay) });
     }),

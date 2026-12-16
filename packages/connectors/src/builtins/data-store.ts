@@ -17,7 +17,13 @@ export const dataStoreDefinition = dataTool(
       "get",
       "Get value",
       "Returns found and value; a missing key returns found=false and value=null.",
-      identity,
+      [
+        ...identity,
+        field("sourceId", "Shared source workflow ID", {
+          required: false,
+          help: "Optional. The source owner must grant this workflow read access.",
+        }),
+      ],
       true,
     ),
     action(
@@ -26,6 +32,10 @@ export const dataStoreDefinition = dataTool(
       "Saves a JSON value. A live test updates the same store used by published workflows.",
       [
         ...identity,
+        field("ttlMinutes", "Expire after minutes", {
+          required: false,
+          type: "number",
+        }),
         field("value", "Value (JSON or mapped value)", { type: "textarea" }),
       ],
     ),
@@ -45,6 +55,10 @@ export const dataStoreDefinition = dataTool(
   {
     ...dataValidation,
     field(item, value) {
+      if (item.key === "sourceId" && !/^[a-f0-9-]{36}$/i.test(value))
+        return ["Enter a source workflow ID."];
+      if (item.key === "ttlMinutes" && !(Number(value) > 0))
+        return ["Enter a positive duration."];
       if (item.key === "namespace" && !/^[\w-]{1,64}$/.test(value))
         return [
           "Store name must use 1–64 letters, digits, underscores or hyphens.",

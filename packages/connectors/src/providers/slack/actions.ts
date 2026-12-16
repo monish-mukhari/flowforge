@@ -78,4 +78,13 @@ export const SLACK_ACTIONS: ActionEvent[] = [
     scopes: [...slackScopes, "channels:history", "groups:history"],
     effect: "Deletes the selected real Slack message if this app owns it.",
   },
+  {
+    value: "workspace",
+    label: "Get workspace details",
+    description: "Read the authenticated workspace and user IDs.",
+    fields: [],
+    scopes: [],
+    effect: "Reads Slack workspace identity.",
+    readOnly: true,
+  },
 ];

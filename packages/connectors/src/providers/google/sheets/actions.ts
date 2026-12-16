@@ -159,4 +159,11 @@ export const SHEETS_ACTIONS: ActionEvent[] = [
       }),
     ],
   ),
+  sheets(
+    "tabs",
+    "List worksheets",
+    "Read worksheet identifiers and properties.",
+    [spreadsheet],
+    true,
+  ),
 ];

@@ -21,6 +21,7 @@ export type AppOption = {
   authType?: "NONE" | "OPTIONAL_CONNECTION" | "OAUTH2" | "TOKEN";
   oauthProvider?: string;
   oauthConfigured?: boolean;
+  setupIssue?: string;
   fields?: Array<{
     key: string;
     label: string;
@@ -49,7 +50,15 @@ export type AppConnection = {
   owned?: boolean;
 };
 
+export type StepEditor = {
+  label?: string;
+  note?: string;
+  disabled?: boolean;
+  x?: number;
+  y?: number;
+};
 export type ZapAction = {
+  editor?: StepEditor;
   id: string;
   zapId: string;
   actionId: string;
@@ -59,6 +68,8 @@ export type ZapAction = {
 };
 
 export type Zap = {
+  folder?: string | null;
+  tags?: string[];
   id: string;
   name: string;
   description: string | null;
@@ -115,6 +126,7 @@ export type RunAttempt = {
 };
 
 export type RunStep = {
+  iteration?: number | null;
   id: string;
   sortingOrder: number;
   actionType: string;
@@ -124,6 +136,7 @@ export type RunStep = {
   status:
     | "PENDING"
     | "RUNNING"
+    | "SKIPPED"
     | "RETRY_SCHEDULED"
     | "SUCCEEDED"
     | "FAILED"
@@ -139,7 +152,14 @@ export type RunStep = {
 
 export type WorkflowRun = {
   id: string;
-  status: "QUEUED" | "RUNNING" | "SUCCEEDED" | "FAILED" | "DEAD_LETTER";
+  status:
+    | "QUEUED"
+    | "WAITING_APPROVAL"
+    | "CANCELLED"
+    | "RUNNING"
+    | "SUCCEEDED"
+    | "FAILED"
+    | "DEAD_LETTER";
   metadata: Record<string, unknown>;
   lastError: string | null;
   replayOfId: string | null;

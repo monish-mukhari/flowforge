@@ -4,6 +4,17 @@ import { linearDefinition } from "./definition";
 export const runtime = tokenRuntime(
   linearDefinition,
   async ({ token, op, fields: input, request }) => {
+    if (op === "issues") {
+      const data = await request({
+        url: "https://api.linear.app/graphql",
+        headers: { Authorization: token },
+        body: {
+          query:
+            "query { issues(first:20) { nodes { id identifier title url } } }",
+        },
+      });
+      return { items: data.data.issues.nodes };
+    }
     const check = op === "test";
     const headers = { Authorization: token };
 

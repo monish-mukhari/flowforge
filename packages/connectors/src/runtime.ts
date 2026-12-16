@@ -3,6 +3,8 @@ import { versionRegistry } from "./shared/version-registry";
 import { runtime as gmail } from "./providers/google/gmail/runtime";
 import { runtime as sheets } from "./providers/google/sheets/runtime";
 import { runtime as slack } from "./providers/slack/runtime";
+import { businessRuntimes } from "./providers/business/runtime";
+import { workspaceRuntimes } from "./providers/google/workspace/runtime";
 import { runtime as drive } from "./providers/google/drive/runtime";
 import type { ConnectorRuntime } from "./runtime-types";
 import {
@@ -33,6 +35,8 @@ export const integrationRuntimes = createRuntimeRegistry([
   sheets,
   slack,
   drive,
+  ...workspaceRuntimes,
+  ...businessRuntimes,
 ]);
 export const integrationRuntimeFor = integrationRuntimes.get;
 export const loadConnectionOptions = integrationRuntimes.options;

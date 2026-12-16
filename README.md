@@ -146,7 +146,7 @@ production secret configuration, follow the [production runbook](docs/production
 
 ## Development
 
-Use Node.js 20 or newer and npm 10. Use Compose for the complete runtime; when
+Use Node.js 24 or newer and npm 10. Use Compose for the complete runtime; when
 running database commands on the host, configure `DATABASE_URL` for your
 development database. The default Compose database is available at
 `localhost:5432` with the local credentials defined in [compose.yaml](compose.yaml).

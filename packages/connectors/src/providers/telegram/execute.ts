@@ -4,6 +4,14 @@ import { telegramDefinition } from "./definition";
 export const runtime = tokenRuntime(
   telegramDefinition,
   async ({ token, op, fields: input, request }) => {
+    if (op === "member_count") {
+      const data = await request({
+        url: "https://api.telegram.org/bot" + token + "/getChatMemberCount",
+        body: { chat_id: input.chatId },
+      });
+      if (!data.ok || !Number.isSafeInteger(data.result)) throw new Error();
+      return { count: data.result };
+    }
     const check = op === "test";
     let body: unknown;
     const url =

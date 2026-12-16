@@ -4,6 +4,18 @@ import { todoistDefinition } from "./definition";
 export const runtime = tokenRuntime(
   todoistDefinition,
   async ({ token, op, fields: input, request }) => {
+    if (op === "projects") {
+      const data = await request({
+        url: "https://api.todoist.com/api/v1/projects?limit=30",
+        headers: { Authorization: "Bearer " + token },
+      });
+      return {
+        items: data.results.map((p: { id: string; name: string }) => ({
+          id: p.id,
+          name: p.name,
+        })),
+      };
+    }
     const check = op === "test";
     const headers = { Authorization: "Bearer " + token };
     let body: unknown;

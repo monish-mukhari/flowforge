@@ -1,0 +1,1 @@
+ALTER TABLE "Action" ADD COLUMN "editor" JSONB NOT NULL DEFAULT '{}';

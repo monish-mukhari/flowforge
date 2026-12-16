@@ -1,3 +1,4 @@
+import { maintainWorkflows } from "./maintenance";
 import { queuedSteps, type SnapshotAction } from "@repo/db/queued-steps";
 import { runRegisteredTrigger } from "./connectors/registry";
 import { actionEvent } from "@repo/connectors/catalog";
@@ -330,6 +331,7 @@ async function main() {
   const healthServer = startHealthServer();
   logger.info("sweeper started");
   let sweepCount = 0;
+  let maintenance: Promise<void> | undefined;
   let scheduling: Promise<void> | undefined;
   while (!stopping) {
     // Provider reads can be slow. Keep outbox delivery and lease recovery
@@ -344,6 +346,11 @@ async function main() {
     await publishAvailable(producer);
     lastSweepAt = new Date();
     if (sweepCount++ % 20 === 0) {
+      maintenance ??= maintainWorkflows()
+        .catch(() => logger.warn("Workflow maintenance failed"))
+        .finally(() => {
+          maintenance = undefined;
+        });
       await logQueueHealth();
       await expireWorkflowGenerations(prisma);
     }
@@ -351,6 +358,7 @@ async function main() {
       setTimeout(resolve, config.SWEEP_INTERVAL_MS),
     );
   }
+  await maintenance;
   await scheduling;
   ready = false;
   healthServer.close();

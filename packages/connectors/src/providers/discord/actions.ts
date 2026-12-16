@@ -7,4 +7,11 @@ export const DISCORD_ACTIONS = [
     "Posts to the webhook channel with mention notifications disabled.",
     [message, field("username", "Display name", { required: false })],
   ),
+  action(
+    "channel",
+    "Get channel details",
+    "Read the connected webhook name and channel ID.",
+    [],
+    true,
+  ),
 ];

@@ -94,6 +94,17 @@ export async function executeDrive({
   metadata: input,
   signal,
 }: OAuthActionContext) {
+  if (input.event === "quota") {
+    const buffer = await request(
+      new URL("about?fields=storageQuota", base),
+      token,
+      signal,
+    );
+    const data = JSON.parse(buffer.toString("utf8"));
+    if (!data.storageQuota)
+      throw new Error("Drive did not return storage details.");
+    return { storageQuota: data.storageQuota };
+  }
   let url = new URL(
     input.event === "find_files"
       ? "files"

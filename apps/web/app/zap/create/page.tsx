@@ -1,9 +1,16 @@
 "use client";
-import { Suspense, useEffect, useMemo, useState } from "react";
+import { WorkflowCanvas, layout } from "./WorkflowCanvas";
+import { StepOptions } from "./StepOptions";
+import { actionHistory } from "./action-history";
+import { Suspense, useReducer, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { validateAction } from "../../../lib/builder-validation";
 import { StepWizard } from "../../../components/StepWizard";
-import { ACTION_CATALOG, actionEvent } from "@repo/connectors/catalog";
+import {
+  flowPaths,
+  ACTION_CATALOG,
+  actionEvent,
+} from "@repo/connectors/catalog";
 import { ActionStepTest } from "../../../components/ActionStepTest";
 import {
   actionSetupErrors,
@@ -44,6 +51,9 @@ function CreateZapContent() {
   const [wizardRecords, setWizardRecords] = useState<
     Record<string, WizardRecord>
   >({});
+  const [freeform, setFreeform] = useState(false);
+  const [pins, setPins] = useState<Record<number, unknown>>({});
+  const [clipboardNotice, setClipboardNotice] = useState("");
   const [sampleText, setSampleText] = useState("{}");
   const [testDraftId, setTestDraftId] = useState<string>();
   const [name, setName] = useState("Untitled workflow");
@@ -54,9 +64,19 @@ function CreateZapContent() {
   const [triggerMetadata, setTriggerMetadata] = useState<
     Record<string, string>
   >({});
-  const [actions, setActions] = useState<DraftAction[]>([
-    { key: 1, metadata: {} },
-  ]);
+  const [history, dispatchActions] = useReducer(actionHistory, {
+    past: [],
+    present: [{ key: 1, metadata: {} }],
+    future: [],
+  });
+  const actions = history.present;
+  function restoreActions(type: "undo" | "redo") {
+    dispatchActions({ type });
+    setWizardRecords((current) => ({ trigger: current.trigger ?? {} }));
+    setSelection(null);
+    setDirty(true);
+    setError("");
+  }
   const [selection, setSelection] = useState<Selection | null>({
     kind: "trigger",
   });
@@ -81,18 +101,28 @@ function CreateZapContent() {
     setLoading(true);
     setError("");
     setSavingMode(null);
+    setTestDraftId(undefined);
+    setPins({});
+    setWizardRecords({});
     if (!editId) {
       setName("Untitled workflow");
       setTrigger(undefined);
       setTriggerMetadata({});
-      setActions([{ key: Date.now(), metadata: {} }]);
+      dispatchActions({
+        type: "reset",
+        actions: [{ key: Date.now(), metadata: {} }],
+      });
       setSelection({ kind: "trigger" });
       setDirty(false);
 
       window.localStorage.removeItem("flowforge:new-workflow-draft");
     }
 
-    loadEditor(editId, searchParams.get("template"))
+    loadEditor(
+      editId,
+      searchParams.get("template"),
+      searchParams.get("restore"),
+    )
       .then(({ triggers, availableActions, wallet, connections, initial }) => {
         if (!active) return;
         setTriggers(triggers);
@@ -103,7 +133,7 @@ function CreateZapContent() {
           setName(initial.name);
           setTrigger(initial.trigger);
           setTriggerMetadata(initial.triggerMetadata);
-          setActions(initial.actions);
+          dispatchActions({ type: "reset", actions: initial.actions });
           setDirty(initial.dirty);
         }
       })
@@ -138,6 +168,8 @@ function CreateZapContent() {
   });
   function updateAction(index: number, next: Partial<DraftAction>) {
     if ("app" in next) {
+      next.editor = { ...actions[index]?.editor, disabled: false };
+      setPins((current) => ({ ...current, [actions[index]!.key]: undefined }));
       const key = actions[index]?.key;
       if (key !== undefined)
         setWizardRecords((previous) => ({
@@ -146,11 +178,7 @@ function CreateZapContent() {
         }));
     }
     setDirty(true);
-    setActions((current) =>
-      current.map((action, actionIndex) =>
-        actionIndex === index ? { ...action, ...next } : action,
-      ),
-    );
+    dispatchActions({ type: "patch", index, patch: next });
   }
 
   function changeOrder(next: DraftAction[], index: number | null) {
@@ -162,7 +190,7 @@ function CreateZapContent() {
       return;
     }
     setError("");
-    setActions(updated);
+    dispatchActions({ type: "edit", actions: updated });
     setSelection(index === null ? null : { kind: "action", index });
     setDirty(true);
   }
@@ -225,11 +253,23 @@ function CreateZapContent() {
     }
     setError("");
     if (mode === "publish") {
+      try {
+        flowPaths(
+          actions.map((a) => ({
+            actionType: a.app?.id ?? "",
+            input: a.metadata,
+          })),
+        );
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "Check workflow paths.");
+        return;
+      }
       const unreviewed = actions.findIndex(
         (action, index) =>
-          wizardRecords[`action:${action.key}`]?.reviewed !==
+          !action.editor?.disabled &&
+          (wizardRecords[`action:${action.key}`]?.reviewed !==
             configureSignature(index) ||
-          !wizardRecords[`action:${action.key}`]?.outcome,
+            !wizardRecords[`action:${action.key}`]?.outcome),
       );
       if (!triggerComplete || unreviewed >= 0) {
         setError(
@@ -266,6 +306,91 @@ function CreateZapContent() {
   const selectedAction =
     selection?.kind === "action" ? actions[selection.index] : undefined;
 
+  async function copyAction() {
+    if (!selectedAction?.app) return;
+    const metadata = { ...selectedAction.metadata };
+    delete metadata.connectionId;
+    try {
+      await navigator.clipboard.writeText(
+        JSON.stringify({
+          format: "flowforge-action-v1",
+          app: selectedAction.app.id,
+          disabled: !!selectedAction.editor?.disabled,
+          metadata,
+        }),
+      );
+      setClipboardNotice("Action copied. Check mappings after pasting.");
+    } catch {
+      setClipboardNotice("Clipboard access unavailable.");
+    }
+  }
+  async function pasteAction() {
+    try {
+      const raw = await navigator.clipboard.readText();
+      if (raw.length > 128000) throw new Error();
+      const item = JSON.parse(raw);
+      const app = availableActions.find((a) => a.id === item.app);
+      if (
+        item.format !== "flowforge-action-v1" ||
+        !app ||
+        !item.metadata ||
+        Array.isArray(item.metadata) ||
+        typeof item.metadata !== "object" ||
+        !Object.values(item.metadata).every((v) => typeof v === "string")
+      )
+        throw new Error();
+      delete item.metadata.connectionId;
+      changeOrder(
+        [
+          ...actions,
+          {
+            key: Math.max(Date.now(), ...actions.map((a) => a.key + 1)),
+            metadata: item.metadata,
+            editor: {
+              disabled: app.id !== "flow-control" && item.disabled === true,
+            },
+            app,
+          },
+        ],
+        actions.length,
+      );
+      setClipboardNotice("Review the pasted fields and select a connection.");
+    } catch {
+      setClipboardNotice("Copy a FlowForge action and allow clipboard access.");
+    }
+  }
+  useEffect(() => {
+    function shortcut(e: KeyboardEvent) {
+      if (
+        loading ||
+        savingMode ||
+        e.defaultPrevented ||
+        (e.target instanceof HTMLElement &&
+          e.target.closest("input,textarea,select,[contenteditable],dialog"))
+      )
+        return;
+      if (e.key === "Escape") setSelection(null);
+      if (!(e.metaKey || e.ctrlKey)) return;
+      if (e.key.toLowerCase() === "z") {
+        e.preventDefault();
+        restoreActions(e.shiftKey ? "redo" : "undo");
+      }
+      if (
+        e.key.toLowerCase() === "c" &&
+        selectedAction?.app &&
+        !window.getSelection()?.toString()
+      ) {
+        e.preventDefault();
+        void copyAction();
+      }
+      if (e.key.toLowerCase() === "v") {
+        e.preventDefault();
+        void pasteAction();
+      }
+    }
+    window.addEventListener("keydown", shortcut);
+    return () => window.removeEventListener("keydown", shortcut);
+  });
   function chooseTrigger(app: AppOption) {
     setTrigger(app);
     setTriggerMetadata(
@@ -336,6 +461,7 @@ function CreateZapContent() {
     previousOutputs,
     mappingSources,
   } = actionReviews({
+    pins,
     actions,
     trigger,
     triggerMetadata,
@@ -376,6 +502,8 @@ function CreateZapContent() {
       setTestDraftId(workflowId);
     }
     const action = actions[index]!;
+    if (action.editor?.disabled)
+      throw new Error("Enable this action to test it.");
     const response = await api.post(`/api/v1/zap/${workflowId}/test-step`, {
       action: {
         availableActionId: action.app!.id,
@@ -461,109 +589,204 @@ function CreateZapContent() {
       <section
         className={`grid-canvas min-h-screen px-4 pb-24 pt-24 transition-all ${selection ? "lg:pr-[430px]" : ""}`}
       >
-        <div className="mx-auto w-full max-w-xl">
+        <div
+          className={
+            freeform ? "mx-auto w-full max-w-6xl" : "mx-auto w-full max-w-xl"
+          }
+        >
           <div className="mb-8 text-center">
             <span className="border border-border bg-surface rounded-full border-border-strong px-3 py-1.5 text-xs font-medium text-secondary">
               Click a step to configure it
             </span>
           </div>
-          <StepCard
-            number={1}
-            label="Trigger"
-            title={trigger ? triggerTitle : "Choose a trigger"}
-            description={
-              trigger
-                ? sheetsApp
-                  ? "Starts when Google Sheets finds a matching event"
-                  : gmailApp
-                    ? "Starts when Gmail finds a matching event"
-                    : selectedTriggerEvent === "retrieve_poll"
-                      ? "Checks a JSON endpoint for new records"
-                      : selectedTriggerEvent === "schedule"
-                        ? "Starts on a schedule"
-                        : "Starts when your webhook receives data"
-                : "Select the event that starts this workflow"
-            }
-            app={trigger}
-            active={selection?.kind === "trigger"}
-            complete={triggerComplete}
-            onClick={() => setSelection({ kind: "trigger" })}
-          />
-          <InsertLine onInsert={() => insertAction(0)} />
-          {actions.map((action, index) => (
-            <div
-              key={action.key}
-              onDragOver={(event) => {
-                event.preventDefault();
-                event.dataTransfer.dropEffect = "move";
-              }}
-              onDrop={(event) => {
-                event.preventDefault();
-                if (draggedIndex !== null) moveDraftAction(draggedIndex, index);
-                setDraggedIndex(null);
-              }}
-              className={
-                draggedIndex !== null && draggedIndex !== index
-                  ? "rounded-lg outline outline-2 outline-offset-4 outline-transparent hover:outline-accent"
-                  : ""
-              }
+          <div className="mb-5 flex flex-wrap justify-center gap-2">
+            <button
+              className="button button-secondary text-xs"
+              onClick={() => setFreeform(!freeform)}
             >
-              <StepCard
-                number={index + 2}
-                label="Action"
-                title={
-                  action.app
-                    ? actionEvent(action.app.id, action.metadata)?.label ||
-                      (ACTION_CATALOG[action.app.id]
-                        ? "Select the event"
-                        : action.app.name)
-                    : "Choose an action"
+              {freeform ? "Ordered list" : "Freeform canvas"}
+            </button>
+            <button
+              disabled={loading || !!savingMode || actions.length >= 25}
+              className="button button-secondary text-xs"
+              onClick={() => void pasteAction()}
+            >
+              Paste action
+            </button>
+            {(["undo", "redo"] as const).map((type) => (
+              <button
+                key={type}
+                className="button button-secondary text-xs disabled:opacity-50"
+                disabled={
+                  loading ||
+                  savingMode !== null ||
+                  !(type === "undo" ? history.past : history.future).length
                 }
-                description={
-                  action.app
-                    ? actionDescription(action.app.id, action.metadata)
-                    : "Select what should happen next"
-                }
-                app={action.app}
-                active={
-                  selection?.kind === "action" && selection.index === index
-                }
-                reviewStatus={
-                  wizardRecords[`action:${action.key}`]?.reviewed ===
-                  configureSignature(index)
-                    ? wizardRecords[`action:${action.key}`]?.outcome
-                    : undefined
-                }
-                complete={
-                  wizardRecords[`action:${action.key}`]?.reviewed ===
-                    configureSignature(index) &&
-                  Boolean(wizardRecords[`action:${action.key}`]?.outcome)
-                }
-                onClick={() => setSelection({ kind: "action", index })}
-                draggable
-                onDragStart={(event) => {
-                  setDraggedIndex(index);
-                  event.dataTransfer.effectAllowed = "move";
-                  event.dataTransfer.setData("text/plain", String(index));
+                onClick={() => restoreActions(type)}
+              >
+                {type === "undo" ? "Undo action edit" : "Redo action edit"}
+              </button>
+            ))}
+            {selection?.kind === "action" && actions[selection.index]?.app && (
+              <button
+                className="button button-secondary text-xs"
+                disabled={loading || savingMode !== null}
+                onClick={() => {
+                  const index = selection.index,
+                    original = actions[index]!;
+                  changeOrder(
+                    insertItem(actions, index + 1, {
+                      ...original,
+                      key: Math.max(
+                        Date.now(),
+                        ...actions.map((a) => a.key + 1),
+                      ),
+                      metadata: { ...original.metadata },
+                    }),
+                    index + 1,
+                  );
                 }}
-                onDragEnd={() => setDraggedIndex(null)}
-                onMove={(direction) =>
-                  moveDraftAction(index, index + direction)
+              >
+                Duplicate action
+              </button>
+            )}
+          </div>
+          {clipboardNotice && (
+            <p role="status" className="mb-3 text-center text-sm">
+              {clipboardNotice}
+            </p>
+          )}
+          {freeform ? (
+            <>
+              <WorkflowCanvas
+                actions={actions}
+                trigger={trigger}
+                select={(index) =>
+                  setSelection(
+                    index < 0 ? { kind: "trigger" } : { kind: "action", index },
+                  )
                 }
-                onRemove={
-                  actions.length > 1
-                    ? () => {
-                        changeOrder(
-                          actions.filter((_, i) => i !== index),
-                          null,
-                        );
-                      }
-                    : undefined
+                move={(index, point) =>
+                  updateAction(index, {
+                    editor: { ...actions[index]!.editor, ...point },
+                  })
+                }
+                arrange={() =>
+                  changeOrder(
+                    actions.map((a, i) => ({
+                      ...a,
+                      editor: { ...a.editor, ...layout(i + 1) },
+                    })),
+                    null,
+                  )
                 }
               />
-              <InsertLine onInsert={() => insertAction(index + 1)} />
-            </div>
-          ))}
+              <InsertLine onInsert={() => insertAction(actions.length)} />
+            </>
+          ) : (
+            <>
+              <StepCard
+                number={1}
+                label="Trigger"
+                title={trigger ? triggerTitle : "Choose a trigger"}
+                description={
+                  trigger
+                    ? sheetsApp
+                      ? "Starts when Google Sheets finds a matching event"
+                      : gmailApp
+                        ? "Starts when Gmail finds a matching event"
+                        : selectedTriggerEvent === "retrieve_poll"
+                          ? "Checks a JSON endpoint for new records"
+                          : selectedTriggerEvent === "schedule"
+                            ? "Starts on a schedule"
+                            : "Starts when your webhook receives data"
+                    : "Select the event that starts this workflow"
+                }
+                app={trigger}
+                active={selection?.kind === "trigger"}
+                complete={triggerComplete}
+                onClick={() => setSelection({ kind: "trigger" })}
+              />
+              <InsertLine onInsert={() => insertAction(0)} />
+              {actions.map((action, index) => (
+                <div
+                  key={action.key}
+                  onDragOver={(event) => {
+                    event.preventDefault();
+                    event.dataTransfer.dropEffect = "move";
+                  }}
+                  onDrop={(event) => {
+                    event.preventDefault();
+                    if (draggedIndex !== null)
+                      moveDraftAction(draggedIndex, index);
+                    setDraggedIndex(null);
+                  }}
+                  className={
+                    draggedIndex !== null && draggedIndex !== index
+                      ? "rounded-lg outline outline-2 outline-offset-4 outline-transparent hover:outline-accent"
+                      : ""
+                  }
+                >
+                  <StepCard
+                    number={index + 2}
+                    label={action.editor?.disabled ? "Disabled" : "Action"}
+                    title={
+                      action.editor?.label ||
+                      (action.app
+                        ? actionEvent(action.app.id, action.metadata)?.label ||
+                          (ACTION_CATALOG[action.app.id]
+                            ? "Select the event"
+                            : action.app.name)
+                        : "Choose an action")
+                    }
+                    description={
+                      action.editor?.note ||
+                      (action.app
+                        ? actionDescription(action.app.id, action.metadata)
+                        : "Select what should happen next")
+                    }
+                    app={action.app}
+                    active={
+                      selection?.kind === "action" && selection.index === index
+                    }
+                    reviewStatus={
+                      wizardRecords[`action:${action.key}`]?.reviewed ===
+                      configureSignature(index)
+                        ? wizardRecords[`action:${action.key}`]?.outcome
+                        : undefined
+                    }
+                    complete={
+                      wizardRecords[`action:${action.key}`]?.reviewed ===
+                        configureSignature(index) &&
+                      Boolean(wizardRecords[`action:${action.key}`]?.outcome)
+                    }
+                    onClick={() => setSelection({ kind: "action", index })}
+                    draggable
+                    onDragStart={(event) => {
+                      setDraggedIndex(index);
+                      event.dataTransfer.effectAllowed = "move";
+                      event.dataTransfer.setData("text/plain", String(index));
+                    }}
+                    onDragEnd={() => setDraggedIndex(null)}
+                    onMove={(direction) =>
+                      moveDraftAction(index, index + direction)
+                    }
+                    onRemove={
+                      actions.length > 1
+                        ? () => {
+                            changeOrder(
+                              actions.filter((_, i) => i !== index),
+                              null,
+                            );
+                          }
+                        : undefined
+                    }
+                  />
+                  <InsertLine onInsert={() => insertAction(index + 1)} />
+                </div>
+              ))}
+            </>
+          )}
           {error && (
             <div className="mx-auto mt-8 max-w-md rounded-lg border border-danger-border bg-danger-soft p-4 text-center text-sm font-medium text-danger">
               {error}
@@ -603,6 +826,24 @@ function CreateZapContent() {
               ×
             </button>
           </div>
+          {selection.kind === "action" && selectedAction?.app && (
+            <StepOptions
+              key={selectedAction.key}
+              action={selectedAction}
+              patch={(editor) => updateAction(selection.index, { editor })}
+              pinned={pins[selectedAction.key] !== undefined}
+              pin={(output) =>
+                setPins((current) => ({
+                  ...current,
+                  [selectedAction.key]: output,
+                }))
+              }
+              output={
+                previousOutputs(selection.index + 1)[String(selection.index)]
+              }
+              copy={() => void copyAction()}
+            />
+          )}
           {loading && (
             <div className="m-6 h-36 animate-pulse rounded-lg bg-surface-strong" />
           )}

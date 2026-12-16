@@ -1,3 +1,5 @@
+import { boundedJson, jsonValue } from "@repo/connectors/builtins/data-values";
+import { verifyEndpoint } from "@repo/connectors/token-runtimes";
 import type { ActionInput } from "./dispatch-action";
 import { hostActionRuntimeFor } from "@repo/connectors/host-runtime";
 import { sendSol } from "./solana";
@@ -75,6 +77,7 @@ export async function executeConnectorAction(input: ActionInput) {
           const credentials = decryptConnectionCredentials(
             connection.encryptedCredentials,
           );
+          verifyEndpoint(key, credentials);
           if (oauthService(key) && credentials.accessToken) {
             const token = await getConnectionAccessToken({
               connectionId: connection.id,
@@ -126,6 +129,16 @@ export async function executeConnectorAction(input: ActionInput) {
       Object.entries(actionMetadata).map(([key, value]) => {
         if (["event", "connectionId", "columnHeaders"].includes(key))
           return [key, String(value)];
+        if (
+          event.fields.some((field) => field.key === key && field.acceptsJson)
+        ) {
+          const data = jsonValue(
+            String(value),
+            { actionMetadata, runMetadata, parse, idempotencyKey },
+            true,
+          );
+          return [key, boundedJson(data)];
+        }
         if (["values", "headers"].includes(key)) {
           try {
             return [

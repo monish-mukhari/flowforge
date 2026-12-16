@@ -1,3 +1,4 @@
+import { registerSecurity } from "./accounts/security";
 import { Router } from "express";
 import { registerSignUp } from "./accounts/registration";
 import { registerSessions } from "./accounts/sessions";
@@ -8,6 +9,7 @@ import { registerWallet } from "./accounts/wallet";
 
 const router = Router();
 registerSignUp(router);
+registerSecurity(router);
 registerSessions(router);
 registerVerification(router);
 registerPasswords(router);

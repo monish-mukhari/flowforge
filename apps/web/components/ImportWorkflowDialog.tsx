@@ -22,9 +22,10 @@ export function ImportWorkflowDialog({ onClose }: { onClose: () => void }) {
   const [error, setError] = useState("");
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
+    const activeSelection = selection;
     input.current?.focus();
     return () => {
-      selection.current++;
+      activeSelection.current++;
       if (previous?.isConnected) previous.focus({ preventScroll: true });
     };
   }, []);

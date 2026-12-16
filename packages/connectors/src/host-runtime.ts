@@ -1,3 +1,4 @@
+import { flowRuntime } from "./builtins/flow-execute";
 import { versionRegistry } from "./shared/version-registry";
 /** Server-only adapters for integrations which use host-owned resources. */
 import { runtime as jona } from "./providers/jona/execute";
@@ -25,6 +26,7 @@ export const hostActionRuntimes = createHostActionRegistry([
   smtp,
   http,
   solana,
+  flowRuntime,
   ...toolRuntimes,
   ...dataToolRuntimes,
   dataStoreRuntime,

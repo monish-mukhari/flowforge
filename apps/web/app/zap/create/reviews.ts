@@ -12,8 +12,10 @@ export function actionReviews({
   triggerComplete,
   wizardRecords,
   solanaWallet,
+  pins = {},
 }: {
   actions: DraftAction[];
+  pins?: Record<number, unknown>;
   trigger: AppOption | undefined;
   triggerMetadata: Record<string, string>;
   sampleText: string;
@@ -41,12 +43,22 @@ export function actionReviews({
       trigger?.id,
       triggerMetadata,
       sampleText,
-      actions.slice(0, index + 1).map((item) => [item.app?.id, item.metadata]),
+      actions
+        .slice(0, index + 1)
+        .map((item, position) => [
+          item.app?.id,
+          item.metadata,
+          !!item.editor?.disabled,
+          position < index ? pins[item.key] : undefined,
+        ]),
     ]);
   }
   function previousOutputs(index: number) {
     return Object.fromEntries(
       actions.slice(0, index).flatMap((action, position) => {
+        if (action.editor?.disabled) return [];
+        if (pins[action.key] !== undefined)
+          return [[String(position), pins[action.key]]];
         const record = wizardRecords[`action:${action.key}`];
         return record?.outcome === "passed" &&
           record.reviewed === configureSignature(position) &&

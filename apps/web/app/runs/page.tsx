@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { RunControls } from "../../components/RunControls";
 import { RunExecution } from "../../components/RunExecution";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
@@ -12,6 +13,8 @@ import type { RunMetrics, RunNotification, WorkflowRun } from "../../lib/types";
 
 const statuses = [
   "QUEUED",
+  "WAITING_APPROVAL",
+  "CANCELLED",
   "RUNNING",
   "SUCCEEDED",
   "FAILED",
@@ -100,13 +103,22 @@ function RunHistoryContent() {
     setPage(1);
   }
 
-  async function replayRun(run: WorkflowRun) {
+  async function replayRun(run: WorkflowRun, resume = false) {
+    if (
+      !window.confirm(
+        resume
+          ? "Check whether the failed action already took effect. Resume here and run the remaining steps?"
+          : "Replay every step? This can repeat successful emails, payments and other writes.",
+      )
+    )
+      return;
     if (!run.zap) return;
     setBusyRun(run.id);
     setError("");
     try {
       const response = await api.post(
         `/api/v1/zap/${run.zap.id}/runs/${run.id}/replay`,
+        { mode: resume ? "resume" : "full" },
       );
       setRuns((current) => [
         { ...response.data.run, zap: run.zap },
@@ -335,6 +347,7 @@ function RunHistoryContent() {
                         {run.lastError}
                       </div>
                     )}
+                    {run.zap && <RunControls run={run} zapId={run.zap.id} />}
                     <RunExecution run={run} />
                     {run.zap && (
                       <Link
@@ -346,16 +359,28 @@ function RunHistoryContent() {
                     )}
                     {["FAILED", "DEAD_LETTER"].includes(run.status) &&
                       run.zap && (
-                        <button
-                          type="button"
-                          onClick={() => replayRun(run)}
-                          disabled={busyRun === run.id}
-                          className="button button-primary ml-4 disabled:opacity-50"
-                        >
-                          {busyRun === run.id
-                            ? "Replaying..."
-                            : "Replay from saved snapshot"}
-                        </button>
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => replayRun(run, true)}
+                            disabled={busyRun === run.id}
+                            className="button button-primary ml-4 disabled:opacity-50"
+                          >
+                            {busyRun === run.id
+                              ? "Replaying..."
+                              : "Resume from failed step"}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => replayRun(run)}
+                            disabled={busyRun === run.id}
+                            className="button button-secondary ml-4 disabled:opacity-50"
+                          >
+                            {busyRun === run.id
+                              ? "Replaying..."
+                              : "Replay all steps"}
+                          </button>
+                        </>
                       )}
                   </div>
                 )}
@@ -439,6 +464,8 @@ function formatRunDuration(run: WorkflowRun) {
 function RunStatus({ status }: { status: WorkflowRun["status"] }) {
   const styles: Record<WorkflowRun["status"], string> = {
     QUEUED: "bg-warning-soft text-warning",
+    WAITING_APPROVAL: "bg-warning-soft text-warning",
+    CANCELLED: "bg-surface-muted text-subtle",
     RUNNING: "bg-blue-100 text-blue-800",
     SUCCEEDED: "bg-success-soft text-success",
     FAILED: "bg-danger-soft text-danger",

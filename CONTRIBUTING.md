@@ -1,6 +1,6 @@
 # Contributing to FlowForge
 
-FlowForge is an npm-workspace monorepo. Use Node.js 20 or newer, npm, and Docker
+FlowForge is an npm-workspace monorepo. Use Node.js 24 or newer, npm, and Docker
 Compose. Start the complete stack with `docker compose up -d --build`, then open
 <http://localhost:3000>. Copy `.env.example` when configuring optional providers;
 never commit credentials or real email samples.

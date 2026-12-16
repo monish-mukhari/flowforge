@@ -1,3 +1,4 @@
+import { setupIssue } from "./setup";
 import { Router } from "express";
 import prisma from "@repo/db/client";
 import { asyncRoute } from "../../errors";
@@ -15,12 +16,20 @@ export function registerConnectionCatalog(router: Router) {
     authMiddleware,
     asyncRoute(async (_req, res) => {
       res.json({
-        connectors: connectorRegistry.map((connector) => ({
-          ...publicConnectorContract(connector),
-          oauthConfigured: connector.oauthProvider
-            ? Boolean(configuredClient(connector.oauthProvider))
-            : undefined,
-        })),
+        connectors: connectorRegistry.map((connector) => {
+          const issue = setupIssue(connector.key);
+          const provider = connector.oauthProvider;
+          const usesSharedClient =
+            provider === "openrouter" || provider === "woocommerce";
+          return {
+            ...publicConnectorContract(connector),
+            setupIssue: issue,
+            oauthConfigured: provider
+              ? !issue &&
+                (usesSharedClient || Boolean(configuredClient(provider)))
+              : undefined,
+          };
+        }),
       });
     }),
   );

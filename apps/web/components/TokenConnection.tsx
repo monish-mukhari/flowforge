@@ -19,7 +19,13 @@ export function TokenConnection({
 }) {
   const credential = tokenCredential(app);
   const [name, setName] = useState(connectorDefinition(app)!.name);
-  const [token, setToken] = useState("");
+  const [secret, setToken] = useState("");
+  const [user, setUser] = useState("");
+  const [database, setDatabase] = useState("");
+  const isDatabase = app === "postgresql" || app === "mysql";
+  const token = isDatabase
+    ? JSON.stringify({ user, database, password: secret })
+    : secret;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   async function save() {
@@ -56,13 +62,34 @@ export function TokenConnection({
           onChange={(e) => setName(e.target.value)}
         />
       </label>
+      {isDatabase && (
+        <>
+          <label className="block text-xs font-medium">
+            Database
+            <input
+              className={style}
+              value={database}
+              onChange={(e) => setDatabase(e.target.value)}
+            />
+          </label>
+          <label className="block text-xs font-medium">
+            Username
+            <input
+              className={style}
+              autoComplete="username"
+              value={user}
+              onChange={(e) => setUser(e.target.value)}
+            />
+          </label>
+        </>
+      )}
       <label className="block text-xs font-medium">
-        {credential.label}
+        {isDatabase ? "Password" : credential.label}
         <input
           className={style}
           autoComplete="new-password"
           type="password"
-          value={token}
+          value={secret}
           onChange={(e) => setToken(e.target.value)}
         />
       </label>
@@ -77,7 +104,12 @@ export function TokenConnection({
           type="button"
           className="button button-primary text-sm disabled:opacity-50"
           onClick={() => void save()}
-          disabled={busy || !name.trim() || !token.trim()}
+          disabled={
+            busy ||
+            !name.trim() ||
+            !secret ||
+            (isDatabase && (!database.trim() || !user.trim()))
+          }
         >
           {busy ? "Saving…" : "Save encrypted connection"}
         </button>
