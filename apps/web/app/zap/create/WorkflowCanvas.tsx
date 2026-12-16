@@ -165,17 +165,17 @@ export function WorkflowCanvas({
     }));
   }
   return (
-    <div className="relative min-w-0">
+    <div className="relative h-full min-h-0 min-w-0">
       <div
         ref={viewport}
         role="region"
         aria-label="Workflow canvas"
-        className="relative h-[calc(100dvh-100px)] min-h-[420px] w-full overflow-hidden touch-none"
+        className="relative h-full min-h-0 w-full overflow-hidden touch-none"
         style={{
           cursor: panning ? "grabbing" : "grab",
           backgroundImage:
             "radial-gradient(rgb(var(--border-strong) / .6) 1px, transparent 1px)",
-          backgroundSize: 24 * view.scale + "px " + 24 * view.scale + "px",
+          backgroundSize: `${24 * view.scale}px ${24 * view.scale}px`,
           backgroundPosition: view.x + "px " + view.y + "px",
         }}
         onPointerDown={(event) => {

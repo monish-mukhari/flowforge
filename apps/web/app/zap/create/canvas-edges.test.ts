@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { connectorPoints } from "./canvas-edges";
+import { connectorPath, connectorPoints } from "./canvas-edges";
 const layout = (i: number) => ({
   x: 40 + (i % 5) * 300,
   y: 80 + Math.floor(i / 5) * 180,
@@ -39,4 +39,27 @@ it("routes a wrapped row through the gutter without crossing cards or leaving th
 it("keeps straight connections on the same row", () => {
   const path = connectorPoints([layout(0), layout(1)], 0);
   expect(path.every((p) => p.y === 132)).toBe(true);
+});
+
+it("restores a smooth curve between staggered forward nodes", () => {
+  const path = connectorPath(
+    [
+      { x: 40, y: 80 },
+      { x: 640, y: 420 },
+    ],
+    0,
+  );
+  expect(path).toContain(" C ");
+  expect(path).not.toContain(" Q ");
+  expect(path).toMatch(/^M 260 132/);
+  expect(path).toMatch(/640 472$/);
+});
+it("rounds wrapped-row detours without the old sweeping Bezier", () => {
+  const path = connectorPath(
+    Array.from({ length: 9 }, (_, i) => layout(i)),
+    4,
+  );
+  expect(path).toContain(" Q ");
+  expect(path).not.toContain(" C ");
+  expect(path).not.toMatch(/NaN|Infinity/);
 });

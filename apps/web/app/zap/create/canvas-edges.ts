@@ -74,8 +74,37 @@ export function connectorPoints(
   // Overlapping, manually placed cards may have no clear exit channel.
   return available[0] ?? candidates[0]!;
 }
+/** Use the original smooth curve for a clear forward connection. Round the
+ * detour corners when a wrapped row or another card requires routing around it. */
 export function connectorPath(points: CanvasPoint[], index: number) {
-  return connectorPoints(points, index)
-    .map((p, i) => (i ? "L" : "M") + p.x + " " + p.y)
-    .join(" ");
+  const route = connectorPoints(points, index);
+  const start = route[0]!,
+    end = route.at(-1)!;
+  if (route.length === 4 && end.x > start.x) {
+    const middle = (start.x + end.x) / 2;
+    return `M ${start.x} ${start.y} C ${middle} ${start.y}, ${middle} ${end.y}, ${end.x} ${end.y}`;
+  }
+  const distinct = route.filter(
+    (point, i) =>
+      !i || point.x !== route[i - 1]!.x || point.y !== route[i - 1]!.y,
+  );
+  let path = `M ${start.x} ${start.y}`;
+  for (let i = 1; i < distinct.length - 1; i++) {
+    const previous = distinct[i - 1]!,
+      corner = distinct[i]!,
+      next = distinct[i + 1]!;
+    const before = Math.hypot(corner.x - previous.x, corner.y - previous.y);
+    const after = Math.hypot(next.x - corner.x, next.y - corner.y);
+    const radius = Math.min(20, before / 2, after / 2);
+    const entry = {
+      x: corner.x + ((previous.x - corner.x) * radius) / before,
+      y: corner.y + ((previous.y - corner.y) * radius) / before,
+    };
+    const exit = {
+      x: corner.x + ((next.x - corner.x) * radius) / after,
+      y: corner.y + ((next.y - corner.y) * radius) / after,
+    };
+    path += ` L ${entry.x} ${entry.y} Q ${corner.x} ${corner.y}, ${exit.x} ${exit.y}`;
+  }
+  return path + ` L ${end.x} ${end.y}`;
 }

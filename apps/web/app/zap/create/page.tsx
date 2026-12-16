@@ -631,7 +631,9 @@ function CreateZapContent() {
   }
 
   return (
-    <main className="min-h-screen bg-background [font-family:var(--font-geist-sans)]">
+    <main
+      className={`${freeform ? "h-dvh overflow-hidden" : "min-h-screen"} bg-background [font-family:var(--font-geist-sans)]`}
+    >
       <header className="fixed inset-x-0 top-0 z-30 flex h-14 items-center justify-between border-b border-border bg-surface/95 px-4 backdrop-blur-xl sm:px-6">
         <div className="flex items-center gap-4">
           <Brand compact href="/dashboard" />
@@ -687,10 +689,12 @@ function CreateZapContent() {
       </header>
 
       <section
-        className={`${freeform ? "bg-background pt-16" : "grid-canvas pt-24"} min-h-screen px-4 pb-16 transition-all ${selection ? "lg:pr-[430px]" : ""}`}
+        className={`${freeform ? "h-dvh bg-background pt-14" : "grid-canvas min-h-screen px-4 pb-16 pt-24"} transition-[padding-right] ${selection ? "lg:pr-[430px]" : ""}`}
       >
         <div
-          className={freeform ? "w-full min-w-0" : "mx-auto w-full max-w-xl"}
+          className={
+            freeform ? "h-full w-full min-w-0" : "mx-auto w-full max-w-xl"
+          }
         >
           {clipboardNotice && (
             <div
@@ -858,7 +862,10 @@ function CreateZapContent() {
             </>
           )}
           {error && (
-            <div className="mx-auto mt-8 max-w-md rounded-lg border border-danger-border bg-danger-soft p-4 text-center text-sm font-medium text-danger">
+            <div
+              role="alert"
+              className={`${freeform ? "fixed bottom-20 left-1/2 z-40 w-80 max-w-[90vw] -translate-x-1/2" : "mx-auto mt-8 max-w-md"} rounded-lg border border-danger-border bg-danger-soft p-4 text-center text-sm font-medium text-danger`}
+            >
               {error}
             </div>
           )}

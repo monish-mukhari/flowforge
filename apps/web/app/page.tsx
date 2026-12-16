@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { cookies } from "next/headers";
+import { LandingCapabilities } from "../components/LandingCapabilities";
 import { IntegrationMarquee } from "../components/IntegrationMarquee";
 import { Appbar } from "../components/Appbar";
 import { AppIcon } from "../components/AppIcon";
@@ -18,14 +19,14 @@ const features = [
   },
   {
     number: "02",
-    title: "Make the connections.",
-    copy: "Connect your accounts, map data between steps, and add the actions your process needs. Test as you build.",
+    title: "Build visually, or start with Jona.",
+    copy: "Arrange steps on a freeform canvas or ask Jona to draft a workflow. Connect your accounts, map fields and test each step before publishing.",
     icon: "branch",
   },
   {
     number: "03",
     title: "Keep the outcome in view.",
-    copy: "Publish when everything is ready. Follow each run, inspect the results, and see exactly where a step needs attention.",
+    copy: "Follow runs step by step, pause for an approval and review failures. Resume from a failed step or restart a selected step when you need to try again.",
     icon: "polling",
   },
 ];
@@ -41,12 +42,12 @@ const businessCases = [
     steps: [
       "Capture a website enquiry through a webhook.",
       "Use Jona AI to summarize the request and extract key details.",
-      "Add the enquiry to a Google Sheets lead tracker.",
+      "Create a contact in HubSpot with the submitted details.",
       "Send the sales team a Slack notification with the context.",
     ],
     outcome:
       "A consistent intake process, less copying between tools, and a clearer starting point for a personal follow-up.",
-    apps: ["webhook", "ai", "google-sheets", "slack"],
+    apps: ["webhook", "ai", "hubspot", "slack"],
   },
   {
     team: "CUSTOMER EXPERIENCE",
@@ -59,12 +60,13 @@ const businessCases = [
     steps: [
       "Start when a matching Gmail message arrives.",
       "Summarize the message with Jona AI for your team to review.",
-      "Record the enquiry in a shared Google Sheets tracker.",
+      "Create a Linear issue for the team to investigate.",
+      "Add a follow-up task in Todoist.",
       "Notify the support team in Slack with a concise handoff.",
     ],
     outcome:
       "A shared view of incoming requests, with the customer context ready for the team making the response.",
-    apps: ["gmail", "ai", "google-sheets", "slack"],
+    apps: ["gmail", "ai", "linear", "todoist", "slack"],
   },
   {
     team: "BUSINESS OPERATIONS",
@@ -89,12 +91,12 @@ const reliability: { icon: IconName; title: string; copy: string }[] = [
   {
     icon: "history",
     title: "A record of every run",
-    copy: "Follow execution through its steps, attempts, and results. Find the details without retracing your entire workflow.",
+    copy: "Inspect step inputs, outputs and attempts, download a run log, and review activity trends from your dashboard.",
   },
   {
     icon: "published",
     title: "Ready before it runs",
-    copy: "Keep work in draft while you configure it. Activation checks help you turn on workflows only when they are ready.",
+    copy: "Keep changes in draft until they are reviewed and tested. Add approval steps and daily run limits to control when work proceeds.",
   },
   {
     icon: "security",
@@ -104,7 +106,7 @@ const reliability: { icon: IconName; title: string; copy: string }[] = [
   {
     icon: "loop",
     title: "A way forward from failure",
-    copy: "Automatic retries handle temporary errors. Run history gives you the context to investigate and replay when needed.",
+    copy: "Use retries and error paths, then inspect failures before replaying or restarting a selected step. Configure failure emails and history retention for each workflow.",
   },
 ];
 
@@ -137,9 +139,9 @@ export default async function Home() {
                   Stronger <span className="text-accent-ink">business.</span>
                 </h1>
                 <p className="marketing-hero-copy">
-                  Connect the tools your business depends on. Turn everyday
-                  tasks and complex handoffs into clear, repeatable workflows,
-                  with AI where it helps and visibility at every step.
+                  Connect your apps on a visual canvas. Add conditions,
+                  approvals and AI to the steps you repeat, then follow every
+                  run from the first input to the final action.
                 </p>
                 <div className="mt-8 flex flex-wrap justify-center gap-3">
                   <Link
@@ -214,11 +216,13 @@ export default async function Home() {
             </div>
           </section>
 
+          <LandingCapabilities />
+
           <section id="business-use-cases" className="marketing-use-case">
             <div className="marketing-container marketing-use-case-layout">
               <div>
                 <p className="marketing-eyebrow">
-                  02 / BUSINESS WORKFLOW EXAMPLES
+                  03 / BUSINESS WORKFLOW EXAMPLES
                 </p>
                 <h2>
                   Built around your business.
@@ -337,7 +341,7 @@ export default async function Home() {
           >
             <div className="marketing-section-heading">
               <div>
-                <p className="marketing-eyebrow">03 / STAY IN CONTROL</p>
+                <p className="marketing-eyebrow">04 / STAY IN CONTROL</p>
                 <h2>
                   Build with clarity.
                   <br />
@@ -402,6 +406,7 @@ export default async function Home() {
                   <h2>Product</h2>
                   <a href="#how-it-works">How it works</a>
                   <a href="#integrations">Integrations</a>
+                  <a href="#features">Features</a>
                   <a href="#business-use-cases">Business use cases</a>
                   <Link href="/login?next=%2Ftemplates">
                     Workflow templates
