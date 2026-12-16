@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { cookies } from "next/headers";
+import { IntegrationMarquee } from "../components/IntegrationMarquee";
 import { Appbar } from "../components/Appbar";
 import { AppIcon } from "../components/AppIcon";
 import { Brand } from "../components/Brand";
@@ -8,13 +9,6 @@ import { LandingScroll } from "../components/LandingScroll";
 import { MarketingReveal } from "../components/MarketingReveal";
 import { Icon, type IconName } from "../components/Icon";
 
-const apps = [
-  { id: "gmail", name: "Gmail" },
-  { id: "slack", name: "Slack" },
-  { id: "google-sheets", name: "Google Sheets" },
-  { id: "http", name: "HTTP" },
-  { id: "solana", name: "Solana" },
-];
 const features = [
   {
     number: "01",
@@ -179,15 +173,8 @@ export default async function Home() {
                   Working better together.
                 </strong>
               </p>
-              <div className="flex flex-wrap items-center justify-center gap-x-7 gap-y-5 sm:gap-x-9">
-                {apps.map((app) => (
-                  <div key={app.id} className="flex items-center gap-2.5">
-                    <AppIcon app={app} size="sm" />
-                    <span className="text-sm font-medium">{app.name}</span>
-                  </div>
-                ))}
-              </div>
             </div>
+            <IntegrationMarquee />
           </section>
 
           <section

@@ -1,4 +1,5 @@
-﻿import { useEffect, useRef, useState } from "react";
+import { connectorPath } from "./canvas-edges";
+import { useEffect, useRef, useState } from "react";
 import { Icon } from "../../../components/Icon";
 import { NodeToolbar, type NodeCommand } from "./NodeToolbar";
 import { AppIcon } from "../../../components/AppIcon";
@@ -229,40 +230,16 @@ export function WorkflowCanvas({
             height={height}
             aria-hidden="true"
           >
-            {points.slice(1).map((point, index) => {
-              const previous = points[index]!;
-              const x1 = previous.x + cardWidth,
-                y1 = previous.y + 52,
-                x2 = point.x,
-                y2 = point.y + 52;
-              const bend = Math.max(40, Math.abs(x2 - x1) / 2);
-              return (
-                <path
-                  key={index}
-                  d={
-                    "M " +
-                    x1 +
-                    " " +
-                    y1 +
-                    " C " +
-                    (x1 + bend) +
-                    " " +
-                    y1 +
-                    ", " +
-                    (x2 - bend) +
-                    " " +
-                    y2 +
-                    ", " +
-                    x2 +
-                    " " +
-                    y2
-                  }
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth={1.5}
-                />
-              );
-            })}
+            {points.slice(1).map((_, index) => (
+              <path
+                key={index}
+                d={connectorPath(points, index)}
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={1.5}
+                strokeLinejoin="round"
+              />
+            ))}
             <line
               x1={last.x + cardWidth}
               y1={last.y + 52}
@@ -299,7 +276,7 @@ export function WorkflowCanvas({
                     command={(value) => command(index - 1, value)}
                   />
                 </div>
-                <div className="flex items-center justify-between bg-surface-strong px-3 py-1 text-xs">
+                <div className="flex items-center justify-between bg-surface-strong py-1 pl-3 pr-1 text-xs">
                   <span>
                     {index
                       ? node.editor?.disabled
@@ -311,7 +288,7 @@ export function WorkflowCanvas({
                     <button
                       type="button"
                       disabled={disabled}
-                      className="cursor-grab touch-none px-2 py-1"
+                      className="ml-auto flex h-6 w-8 cursor-grab touch-none items-center justify-end pr-1"
                       aria-label={"Move card " + index}
                       onPointerDown={(event) => {
                         event.stopPropagation();

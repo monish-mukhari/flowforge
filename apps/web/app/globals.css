@@ -2087,3 +2087,50 @@
     transform: translate(-50%, -100%);
   }
 }
+
+/* Two equal groups keep the app strip continuous at the loop boundary. */
+.integration-marquee {
+  width: 100%;
+  min-width: 0;
+  margin-top: 24px;
+  overflow: hidden;
+  mask-image: linear-gradient(to right, transparent, black 40px, black calc(100% - 40px), transparent);
+}
+.integration-marquee-track {
+  display: flex;
+  width: max-content;
+  animation: integration-marquee-scroll linear infinite;
+  will-change: transform;
+}
+.integration-marquee:hover .integration-marquee-track {
+  animation-play-state: paused;
+}
+.integration-marquee-group {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 36px;
+  margin: 0;
+  padding: 4px 36px 4px 0;
+  list-style: none;
+}
+.integration-marquee-app {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 10px;
+  color: rgb(var(--foreground));
+  font-size: 0.875rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+@keyframes integration-marquee-scroll {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .integration-marquee { mask-image: none; padding-inline: 20px; }
+  .integration-marquee-track { width: 100%; animation: none; will-change: auto; }
+  .integration-marquee-group { flex: 1 1 auto; flex-wrap: wrap; justify-content: center; gap: 16px 24px; padding: 4px 0; }
+  .integration-marquee-copy { display: none; }
+}

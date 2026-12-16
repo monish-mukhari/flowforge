@@ -29,22 +29,28 @@ to a Linux VM with automatic HTTPS.
 
 ## Features
 
-| Area                 | Capabilities                                                                                                                    |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| Workflow builder     | Guided Setup → Configure → Test, field mappings, action ordering, draft saves, and versioned publishing.                        |
-| Triggers             | Webhooks, recurring schedules, HTTP polling, Gmail events, and Google Sheets events.                                            |
-| Integrations         | Gmail, Google Sheets, Slack, Email over SMTP, HTTP requests, and Solana devnet transfers.                                       |
-| Jona AI              | Text generation through configured Gemini or OpenAI models, optional bring-your-own-key connections, and credit usage tracking. |
-| AI workflow creation | Chat with Jona to create and revise an unpublished workflow; review, configure, test, and publish from the builder.             |
-| Workflow management  | Configuration-gated activation, pause/resume, favorites, rename, duplicate, filtered history, and JSON import/export.           |
-| Custom templates     | Private workflow snapshots, searchable template library, editable names and descriptions, and reuse as separate drafts.         |
-| Team workspaces      | Role-based access, shared workflows and connections, publish approvals, and audit events.                                       |
-| Account settings     | Profile-name editing, password changes, and synchronized light/dark appearance preferences.                                     |
-| Operations           | Durable run records, step attempts, retries, expiring execution leases, dead-letter notifications, and replay.                  |
+| Area | Capabilities |
+| --- | --- |
+| Workflow builder | Guided setup, configuration and testing, field mappings, ordered editing, draft saves and versioned publishing. |
+| Freeform canvas | Pan, zoom, fit view, minimap, automatic layout, grip handles, an add button at the end of the workflow and per-node configure, test, enable/disable, copy, duplicate and delete controls. |
+| Editing tools | Undo/redo, clipboard transfer, step names and notes, pinned test output, and restoring a published version into a new draft. |
+| Triggers | Webhooks, recurring schedules, HTTP polling, Gmail events and Google Sheets events. |
+| Integrations | Google Workspace, Microsoft apps, Notion, Slack, Discord, Telegram, GitHub, Linear, Todoist, business services, AI/vector services, PostgreSQL, MySQL, SMTP, HTTP and Solana devnet. See the [connection guide](docs/connector-setup.md). |
+| Routing and execution | Conditions, switches, filters, loops, waits, approvals, retry policies, error paths, parallel child workflows, sandboxed JavaScript expressions and webhook responses. |
+| Data Store and documents | Persistent workflow records, search, CSV import/export, expiry, explicit read sharing, PDF creation and text extraction, HTML/XML processing and text/data conversions. |
+| Jona AI | Configured Gemini or OpenAI models, managed credits or personal keys, task prompts, structured outputs, retrieval context, optional memory and local count/sum tools. |
+| AI workflow creation | Chat with Jona to create and revise an unpublished workflow, then configure accounts, review, test and publish it. |
+| Workflow management | Activation checks, pause/resume, favorites, folders, tags, duplicate, JSON import/export, version comparison and filtered run history. |
+| Templates and teams | Starter and private templates, template copies for teammates, role-based access, shared workflows and connections, publish approvals and audit events. |
+| Account access | Password login, previously linked Google login, profile and password changes, session revocation, expiring read-only API keys and appearance preferences. |
+| Operations | Step attempts, retries, leases, dead-letter notifications, cancellation, replay, selected-step restart, JSON logs, failure emails, retention, daily run limits, execution roles and activity reporting. |
+| App discovery | Catalog app search, real provider artwork and a continuous landing-page logo strip with hover pause and reduced-motion support. |
 
-Provider integrations require their corresponding credentials and permissions.
-Solana transfers use devnet. Managed AI availability depends on the configured
-providers, enabled tiers, and provider capacity.
+OAuth-capable integrations use provider authorization after the administrator
+configures the shared application credentials. Other services use encrypted
+per-account API keys or database credentials. Provider permissions and live
+operations must be verified for each deployment. Solana transfers use devnet.
+Managed AI availability depends on the configured providers, tiers and capacity.
 
 ## Quick start
 
@@ -92,6 +98,28 @@ Action fields support mappings such as `{customer.email}`, `{steps.0.text}`, and
 `{last.text}`. See the [workflow guide](docs/workflow-guide.md) for examples and
 provider-specific testing behavior.
 
+### Canvas and keyboard controls
+
+Switch between the ordered editor and freeform canvas with the view icon. Drag
+empty canvas space to pan and use the grip to move a card. Zoom buttons, Ctrl or
+Command with the mouse wheel, trackpad pinch and Fit view control the viewport.
+The plus button follows the final node. Hover or focus a node to show its action
+toolbar. On small screens, the toolbar stays visible. The test icon opens the
+existing test wizard.
+
+| Shortcut | Action |
+| --- | --- |
+| Shift + A | Append a node and open its editor. |
+| Ctrl/Command + C | Copy the selected action. |
+| Ctrl/Command + V | Paste an action and select its connection again. |
+| Ctrl/Command + Z | Undo an action edit. |
+| Ctrl/Command + Shift + Z | Redo an action edit. |
+| Escape | Close the selected step. |
+
+Shortcuts leave text inputs and dropdown navigation available for normal editing.
+See [operations and builder controls](docs/operations-and-builder.md) for the
+scope of undo history, pinned data, execution controls and storage policies.
+
 ### Reuse and organize workflows
 
 - **Favorites:** star a workflow and find it in your account's Favorites section.
@@ -118,9 +146,11 @@ The default local stack does not require an environment file.
 | ----------------------------- | ---------------------------------------------------------------------------------------------------------- |
 | Database and account security | `DATABASE_URL`, `JWT_PASSWORD`, `CONNECTION_ENCRYPTION_KEY`, `SOLANA_WALLET_ENCRYPTION_KEY`                |
 | Public app and API proxy      | `APP_PUBLIC_URL`, `CORS_ORIGINS`, `BACKEND_INTERNAL_URL`, `NEXT_PUBLIC_HOOKS_URL`                          |
-| Slack and Google OAuth        | `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`                       |
-| Email                         | `SMTP_ENDPOINT`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `EMAIL_FROM`, `REQUIRE_EMAIL_VERIFICATION` |
+| Shared OAuth applications     | Provider-specific client IDs and secrets listed in the [connection guide](docs/connector-setup.md)                       |
+| Email                         | `SMTP_ENDPOINT`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `EMAIL_FROM`, `ALERT_FROM`, `REQUIRE_EMAIL_VERIFICATION` |
 | Jona AI                       | `GEMINI_API_KEY`, `OPENAI_API_KEY`, `JONA_MANAGED_PROVIDERS`, `JONA_MANAGED_TIERS`                         |
+| Database and vector connectors | `POSTGRES_CONNECTOR_HOST`, `MYSQL_CONNECTOR_HOST`, `QDRANT_CLOUD_URL` |
+| Store connectors | `SHOPIFY_SHOP`, `WOOCOMMERCE_STORE_URL` |
 | Solana                        | `SOLANA_RPC_URL` and an account's funded devnet wallet                                                     |
 
 For Docker Compose, `BACKEND_INTERNAL_URL` must be
@@ -132,7 +162,10 @@ Browser API calls use the web application's own origin and are proxied to the
 backend at runtime. `NEXT_PUBLIC_HOOKS_URL` is a build-time value and must match
 the webhook address users can reach.
 
-Register OAuth callbacks on the public app origin:
+Register a callback for each enabled connector on the public app origin. The
+[connection guide](docs/connector-setup.md) lists provider keys, additional
+settings and the separate Google account-login redirect. Example connector paths
+are
 
 ```text
 /api/v1/connections/oauth/slack/callback
@@ -209,11 +242,13 @@ and rollback procedures.
 
 ## Documentation
 
-- [Document and data actions](docs/document-and-data-actions.md): Notion, Google Drive, JSON/CSV and persistent Data Store setup and limits.
-- [Workflow guide](docs/workflow-guide.md): builder, connections, testing, Jona,
-  templates, imports, and webhook behavior.
-- [Production runbook](docs/production-runbook.md): VM setup, OAuth configuration,
-  deployment, backups, monitoring, and recovery.
-- [Connector development](docs/connector-development.md): scaffolding,
-  implementation, fixtures, and registration.
-- [Contributing](CONTRIBUTING.md): repository conventions and verification requirements.
+- [Implementation status](docs/implementation-status.md) lists the available capabilities and rollout checks.
+- [Operations and builder](docs/operations-and-builder.md) covers canvas controls, account access, the read API, quotas, alerts, retention and store sharing.
+- [Connection setup](docs/connector-setup.md) lists provider credentials, OAuth callbacks and per-account connection requirements.
+- [Routing and recovery](docs/flow-control.md) explains branches, loops, waits, approvals and run recovery.
+- [Google Workspace actions](docs/google-workspace-actions.md) covers Calendar, Docs and Forms.
+- [Document and data actions](docs/document-and-data-actions.md) explains document processing and Data Store setup and limits.
+- [Workflow guide](docs/workflow-guide.md) covers the builder, connections, testing, Jona, templates, imports and webhooks.
+- [Production runbook](docs/production-runbook.md) covers deployment, backups, monitoring and recovery.
+- [Connector development](docs/connector-development.md) explains scaffolding, implementation, fixtures and registration.
+- [Contributing](CONTRIBUTING.md) describes repository conventions and required checks.

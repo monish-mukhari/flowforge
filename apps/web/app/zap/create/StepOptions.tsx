@@ -18,7 +18,7 @@ export function StepOptions({
 }) {
   const editor = action.editor ?? {};
   return (
-    <details className="border-b border-border px-6 py-3 text-sm">
+    <details className="shrink-0 border-b border-border px-6 py-3 text-sm">
       <summary className="cursor-pointer font-medium">
         Step options{pinned ? " (output pinned)" : ""}
         {editor.disabled ? " (disabled)" : ""}

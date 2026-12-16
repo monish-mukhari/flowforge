@@ -82,6 +82,18 @@ function CreateZapContent() {
   const [selection, setSelection] = useState<Selection | null>({
     kind: "trigger",
   });
+  const panelOpen = selection !== null;
+  useEffect(() => {
+    if (!panelOpen) return;
+    const bodyOverflow = document.body.style.overflow;
+    const rootOverflow = document.documentElement.style.overflow;
+    document.body.style.overflow = "hidden";
+    document.documentElement.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = bodyOverflow;
+      document.documentElement.style.overflow = rootOverflow;
+    };
+  }, [panelOpen]);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [savingMode, setSavingMode] = useState<"draft" | "publish" | null>(
@@ -675,7 +687,7 @@ function CreateZapContent() {
       </header>
 
       <section
-        className={`${freeform ? "bg-background" : "grid-canvas"} min-h-screen px-4 pb-16 pt-16 transition-all ${selection ? "lg:pr-[430px]" : ""}`}
+        className={`${freeform ? "bg-background pt-16" : "grid-canvas pt-24"} min-h-screen px-4 pb-16 transition-all ${selection ? "lg:pr-[430px]" : ""}`}
       >
         <div
           className={freeform ? "w-full min-w-0" : "mx-auto w-full max-w-xl"}
@@ -854,8 +866,8 @@ function CreateZapContent() {
       </section>
 
       {selection && (
-        <aside className="fixed bottom-0 right-0 top-14 z-30 w-full overflow-y-auto border-l border-border-strong bg-surface shadow-2xl sm:w-[420px]">
-          <div className="flex items-center justify-between border-b border-border px-6 py-5">
+        <aside className="fixed bottom-0 right-0 top-14 z-30 flex w-full flex-col overflow-hidden border-l border-border-strong bg-surface shadow-2xl sm:w-[420px]">
+          <div className="flex shrink-0 items-center justify-between border-b border-border px-6 py-5">
             <div>
               <div className="text-xs font-medium uppercase tracking-[0.12em] text-subtle">
                 {selection.kind === "trigger"
@@ -884,221 +896,229 @@ function CreateZapContent() {
               ×
             </button>
           </div>
-          {selection.kind === "action" && selectedAction?.app && (
-            <StepOptions
-              key={selectedAction.key}
-              action={selectedAction}
-              patch={(editor) => updateAction(selection.index, { editor })}
-              pinned={pins[selectedAction.key] !== undefined}
-              pin={(output) =>
-                setPins((current) => ({
-                  ...current,
-                  [selectedAction.key]: output,
-                }))
-              }
-              output={
-                previousOutputs(selection.index + 1)[String(selection.index)]
-              }
-              copy={() => void copyAction()}
-            />
-          )}
-          {loading && (
-            <div className="m-6 h-36 animate-pulse rounded-lg bg-surface-strong" />
-          )}
-          {!loading && selection.kind === "trigger" && !trigger && (
-            <div className="p-6">
-              <Chooser
-                items={triggers
-                  .filter((item) => item.id !== "polling")
-                  .map((item) =>
-                    item.id === "webhook"
-                      ? {
-                          ...item,
-                          name: "Webhooks by FlowForge",
-                          description:
-                            "Catch a parsed or raw hook, or poll for new JSON records",
-                        }
-                      : item,
-                  )}
-                title="Choose a trigger app"
-                onSelect={chooseTrigger}
+          <div
+            className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain"
+            data-step-panel-scroll
+          >
+            {selection.kind === "action" && selectedAction?.app && (
+              <StepOptions
+                key={selectedAction.key}
+                action={selectedAction}
+                patch={(editor) => updateAction(selection.index, { editor })}
+                pinned={pins[selectedAction.key] !== undefined}
+                pin={(output) =>
+                  setPins((current) => ({
+                    ...current,
+                    [selectedAction.key]: output,
+                  }))
+                }
+                output={
+                  previousOutputs(selection.index + 1)[String(selection.index)]
+                }
+                copy={() => void copyAction()}
               />
-            </div>
-          )}
-          {!loading && selection.kind === "trigger" && trigger && (
-            <TriggerStep
-              model={model}
-              trigger={trigger}
-              triggerMetadata={triggerMetadata}
-              connections={connections}
-              setConnections={setConnections}
-              onReset={() => {
-                setTrigger(undefined);
-                setTriggerMetadata({});
-                setSampleText("{}");
-                setWizardRecords((previous) => ({ ...previous, trigger: {} }));
-                setDirty(true);
-              }}
-              onMetadata={(metadata) => {
-                setTriggerMetadata(metadata);
-                setDirty(true);
-              }}
-              changeTriggerEvent={changeTriggerEvent}
-              record={wizardRecords.trigger || {}}
-              onReview={(record) =>
-                setWizardRecords((previous) => ({
-                  ...previous,
-                  trigger: record,
-                }))
-              }
-              sampleText={sampleText}
-              setSampleText={setSampleText}
-              workflowId={editId || testDraftId}
-              name={name}
-              setTestDraftId={setTestDraftId}
-            />
-          )}
-          {!loading &&
-            selection.kind === "action" &&
-            selectedAction &&
-            !selectedAction.app && (
+            )}
+            {loading && (
+              <div className="m-6 h-36 animate-pulse rounded-lg bg-surface-strong" />
+            )}
+            {!loading && selection.kind === "trigger" && !trigger && (
               <div className="p-6">
                 <Chooser
-                  items={availableActions}
-                  title="Choose an app"
-                  onSelect={(app) =>
-                    updateAction(selection.index, {
-                      app,
-                      metadata: ACTION_CATALOG[app.id]
-                        ? { event: "" }
-                        : app.id === "http"
-                          ? { method: "POST" }
-                          : app.id === "ai"
-                            ? { tier: "standard", model: "auto" }
-                            : {},
-                    })
-                  }
+                  items={triggers
+                    .filter((item) => item.id !== "polling")
+                    .map((item) =>
+                      item.id === "webhook"
+                        ? {
+                            ...item,
+                            name: "Webhooks by FlowForge",
+                            description:
+                              "Catch a parsed or raw hook, or poll for new JSON records",
+                          }
+                        : item,
+                    )}
+                  title="Choose a trigger app"
+                  onSelect={chooseTrigger}
                 />
               </div>
             )}
-          {!loading && selection.kind === "action" && selectedAction?.app && (
-            <StepWizard
-              record={wizardRecords[`action:${selectedAction.key}`] || {}}
-              needsConfigure={
-                actionEvent(selectedAction.app.id, selectedAction.metadata)
-                  ?.fields.length !== 0
-              }
-              onChange={(record) =>
-                setWizardRecords((previous) => ({
-                  ...previous,
-                  [`action:${selectedAction.key}`]: record,
-                }))
-              }
-              setupSignature={setupSignature(selectedAction)}
-              configureSignature={configureSignature(selection.index)}
-              setupErrors={actionSetupErrors(
-                selectedAction.app?.id,
-                selectedAction.metadata,
-                connections,
-                solanaWallet,
+            {!loading && selection.kind === "trigger" && trigger && (
+              <TriggerStep
+                model={model}
+                trigger={trigger}
+                triggerMetadata={triggerMetadata}
+                connections={connections}
+                setConnections={setConnections}
+                onReset={() => {
+                  setTrigger(undefined);
+                  setTriggerMetadata({});
+                  setSampleText("{}");
+                  setWizardRecords((previous) => ({
+                    ...previous,
+                    trigger: {},
+                  }));
+                  setDirty(true);
+                }}
+                onMetadata={(metadata) => {
+                  setTriggerMetadata(metadata);
+                  setDirty(true);
+                }}
+                changeTriggerEvent={changeTriggerEvent}
+                record={wizardRecords.trigger || {}}
+                onReview={(record) =>
+                  setWizardRecords((previous) => ({
+                    ...previous,
+                    trigger: record,
+                  }))
+                }
+                sampleText={sampleText}
+                setSampleText={setSampleText}
+                workflowId={editId || testDraftId}
+                name={name}
+                setTestDraftId={setTestDraftId}
+              />
+            )}
+            {!loading &&
+              selection.kind === "action" &&
+              selectedAction &&
+              !selectedAction.app && (
+                <div className="p-6">
+                  <Chooser
+                    items={availableActions}
+                    title="Choose an app"
+                    onSelect={(app) =>
+                      updateAction(selection.index, {
+                        app,
+                        metadata: ACTION_CATALOG[app.id]
+                          ? { event: "" }
+                          : app.id === "http"
+                            ? { method: "POST" }
+                            : app.id === "ai"
+                              ? { tier: "standard", model: "auto" }
+                              : {},
+                      })
+                    }
+                  />
+                </div>
               )}
-              configureErrors={validateAction(selectedAction)}
-              setup={
-                <>
-                  <ActionConfiguration
-                    phase="setup"
-                    onUseGmail={() => {
-                      const app = availableActions.find(
-                        (item) => item.id === "gmail",
-                      );
-                      if (app)
+            {!loading && selection.kind === "action" && selectedAction?.app && (
+              <StepWizard
+                record={wizardRecords[`action:${selectedAction.key}`] || {}}
+                needsConfigure={
+                  actionEvent(selectedAction.app.id, selectedAction.metadata)
+                    ?.fields.length !== 0
+                }
+                onChange={(record) =>
+                  setWizardRecords((previous) => ({
+                    ...previous,
+                    [`action:${selectedAction.key}`]: record,
+                  }))
+                }
+                setupSignature={setupSignature(selectedAction)}
+                configureSignature={configureSignature(selection.index)}
+                setupErrors={actionSetupErrors(
+                  selectedAction.app?.id,
+                  selectedAction.metadata,
+                  connections,
+                  solanaWallet,
+                )}
+                configureErrors={validateAction(selectedAction)}
+                setup={
+                  <>
+                    <ActionConfiguration
+                      phase="setup"
+                      onUseGmail={() => {
+                        const app = availableActions.find(
+                          (item) => item.id === "gmail",
+                        );
+                        if (app)
+                          updateAction(selection.index, {
+                            app,
+                            metadata: {
+                              event: "send_email",
+                              to: selectedAction.metadata.email || "",
+                              subject: selectedAction.metadata.subject || "",
+                              body: selectedAction.metadata.body || "",
+                            },
+                          });
+                      }}
+                      action={selectedAction}
+                      connections={connections}
+                      onConnectionsChange={setConnections}
+                      solanaWallet={solanaWallet}
+                      walletBusy={walletBusy}
+                      onCreateWallet={createSolanaWallet}
+                      onChange={(metadata) =>
+                        updateAction(selection.index, { metadata })
+                      }
+                      onChangeApp={() =>
                         updateAction(selection.index, {
-                          app,
-                          metadata: {
-                            event: "send_email",
-                            to: selectedAction.metadata.email || "",
-                            subject: selectedAction.metadata.subject || "",
-                            body: selectedAction.metadata.body || "",
-                          },
-                        });
-                    }}
-                    action={selectedAction}
-                    connections={connections}
-                    onConnectionsChange={setConnections}
-                    solanaWallet={solanaWallet}
-                    walletBusy={walletBusy}
-                    onCreateWallet={createSolanaWallet}
-                    onChange={(metadata) =>
-                      updateAction(selection.index, { metadata })
-                    }
-                    onChangeApp={() =>
-                      updateAction(selection.index, {
-                        app: undefined,
-                        metadata: {},
-                      })
-                    }
-                  />
-                </>
-              }
-              configure={
-                <DataMappingProvider
-                  key={selectedAction.key}
-                  sources={mappingSources(selection.index)}
-                >
-                  <PreviousStepData
+                          app: undefined,
+                          metadata: {},
+                        })
+                      }
+                    />
+                  </>
+                }
+                configure={
+                  <DataMappingProvider
+                    key={selectedAction.key}
                     sources={mappingSources(selection.index)}
-                    acceptsList={actionEvent(
-                      selectedAction.app.id,
-                      selectedAction.metadata,
-                    )?.fields.some((field) => field.acceptsList)}
+                  >
+                    <PreviousStepData
+                      sources={mappingSources(selection.index)}
+                      acceptsList={actionEvent(
+                        selectedAction.app.id,
+                        selectedAction.metadata,
+                      )?.fields.some((field) => field.acceptsList)}
+                    />
+                    <ActionConfiguration
+                      phase="configure"
+                      action={selectedAction}
+                      connections={connections}
+                      onConnectionsChange={setConnections}
+                      solanaWallet={solanaWallet}
+                      walletBusy={walletBusy}
+                      onCreateWallet={createSolanaWallet}
+                      onChange={(metadata) =>
+                        updateAction(selection.index, { metadata })
+                      }
+                      onChangeApp={() =>
+                        updateAction(selection.index, {
+                          app: undefined,
+                          metadata: {},
+                        })
+                      }
+                    />
+                  </DataMappingProvider>
+                }
+                test={(complete) => (
+                  <ActionStepTest
+                    key={configureSignature(selection.index)}
+                    actionId={selectedAction.app!.id}
+                    metadata={selectedAction.metadata}
+                    sample={(() => {
+                      try {
+                        return JSON.parse(sampleText);
+                      } catch {
+                        return {};
+                      }
+                    })()}
+                    previousOutputs={previousOutputs(selection.index)}
+                    record={wizardRecords[`action:${selectedAction.key}`] || {}}
+                    runTest={() => runActionTest(selection.index)}
+                    complete={complete}
+                    onFinish={() =>
+                      setSelection(
+                        selection.index + 1 < actions.length
+                          ? { kind: "action", index: selection.index + 1 }
+                          : null,
+                      )
+                    }
                   />
-                  <ActionConfiguration
-                    phase="configure"
-                    action={selectedAction}
-                    connections={connections}
-                    onConnectionsChange={setConnections}
-                    solanaWallet={solanaWallet}
-                    walletBusy={walletBusy}
-                    onCreateWallet={createSolanaWallet}
-                    onChange={(metadata) =>
-                      updateAction(selection.index, { metadata })
-                    }
-                    onChangeApp={() =>
-                      updateAction(selection.index, {
-                        app: undefined,
-                        metadata: {},
-                      })
-                    }
-                  />
-                </DataMappingProvider>
-              }
-              test={(complete) => (
-                <ActionStepTest
-                  key={configureSignature(selection.index)}
-                  actionId={selectedAction.app!.id}
-                  metadata={selectedAction.metadata}
-                  sample={(() => {
-                    try {
-                      return JSON.parse(sampleText);
-                    } catch {
-                      return {};
-                    }
-                  })()}
-                  previousOutputs={previousOutputs(selection.index)}
-                  record={wizardRecords[`action:${selectedAction.key}`] || {}}
-                  runTest={() => runActionTest(selection.index)}
-                  complete={complete}
-                  onFinish={() =>
-                    setSelection(
-                      selection.index + 1 < actions.length
-                        ? { kind: "action", index: selection.index + 1 }
-                        : null,
-                    )
-                  }
-                />
-              )}
-            />
-          )}
+                )}
+              />
+            )}
+          </div>
         </aside>
       )}
     </main>
