@@ -1,4 +1,6 @@
 ﻿import { useEffect, useRef, useState } from "react";
+import { Icon } from "../../../components/Icon";
+import { NodeToolbar, type NodeCommand } from "./NodeToolbar";
 import { AppIcon } from "../../../components/AppIcon";
 import type { DraftAction } from "./draft";
 import type { AppOption } from "../../../lib/types";
@@ -18,6 +20,9 @@ export function WorkflowCanvas({
   arrange,
   add,
   disabled = false,
+  activeIndex,
+  command,
+  toggleLayout,
 }: {
   actions: DraftAction[];
   trigger?: AppOption;
@@ -26,6 +31,9 @@ export function WorkflowCanvas({
   arrange: () => void;
   add: () => void;
   disabled?: boolean;
+  activeIndex?: number;
+  command: (index: number, command: NodeCommand) => void;
+  toggleLayout: () => void;
 }) {
   const viewport = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<View>({ x: 0, y: 0, scale: 1 });
@@ -157,25 +165,11 @@ export function WorkflowCanvas({
   }
   return (
     <div className="relative min-w-0">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-3 text-xs">
-        <span>
-          Drag empty space to pan. Drag a card handle to move it. Shift + A adds
-          a node.
-        </span>
-        <button
-          type="button"
-          className="button button-secondary"
-          disabled={disabled}
-          onClick={arrange}
-        >
-          Auto layout
-        </button>
-      </div>
       <div
         ref={viewport}
         role="region"
         aria-label="Workflow canvas"
-        className="relative h-[calc(100dvh-240px)] min-h-[420px] w-full overflow-hidden touch-none"
+        className="relative h-[calc(100dvh-100px)] min-h-[420px] w-full overflow-hidden touch-none"
         style={{
           cursor: panning ? "grabbing" : "grab",
           backgroundImage:
@@ -285,8 +279,26 @@ export function WorkflowCanvas({
                 key={node.key}
                 data-canvas-node
                 style={{ left: point.x, top: point.y }}
-                className="card absolute w-[220px] cursor-default overflow-hidden shadow-sm"
+                className="group card absolute w-[220px] cursor-default shadow-sm hover:z-10 focus-within:z-10"
               >
+                <div
+                  className={
+                    "absolute -top-10 left-0 pb-2 transition-opacity max-sm:pointer-events-auto max-sm:opacity-100 " +
+                    (activeIndex === index - 1
+                      ? "opacity-100"
+                      : "pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100")
+                  }
+                >
+                  <NodeToolbar
+                    index={index - 1}
+                    disabled={disabled}
+                    inactive={!!node.editor?.disabled}
+                    hasApp={!!node.app}
+                    flow={node.app?.id === "flow-control"}
+                    canDuplicate={actions.length < 25}
+                    command={(value) => command(index - 1, value)}
+                  />
+                </div>
                 <div className="flex items-center justify-between bg-surface-strong px-3 py-1 text-xs">
                   <span>
                     {index
@@ -335,7 +347,7 @@ export function WorkflowCanvas({
                       }}
                       onPointerCancel={() => setDrag(undefined)}
                     >
-                      Move
+                      <Icon name="grip" size={15} />
                     </button>
                   )}
                 </div>
@@ -369,6 +381,27 @@ export function WorkflowCanvas({
             +
           </button>
         </div>
+      </div>
+      <div className="absolute right-3 top-3 flex gap-1 rounded border border-border bg-surface p-1 shadow-sm">
+        <button
+          type="button"
+          aria-label="Ordered list"
+          title="Ordered list"
+          className="button button-ghost"
+          onClick={toggleLayout}
+        >
+          <Icon name="action" />
+        </button>
+        <button
+          type="button"
+          aria-label="Auto layout"
+          title="Auto layout"
+          className="button button-ghost"
+          disabled={disabled}
+          onClick={arrange}
+        >
+          <Icon name="layers" />
+        </button>
       </div>
       <div
         className="absolute bottom-4 left-3 flex items-center gap-1 rounded border border-border bg-surface p-1 shadow-sm"

@@ -1,4 +1,6 @@
 import {
+  Play,
+  Power,
   Workflow,
   Plug,
   History,
@@ -47,6 +49,8 @@ import {
 } from "lucide-react";
 
 const icons = {
+  play: Play,
+  power: Power,
   workflow: Workflow,
   connections: Plug,
   connection: Plug,

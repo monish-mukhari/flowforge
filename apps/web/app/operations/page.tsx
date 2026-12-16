@@ -238,7 +238,7 @@ export default function Operations() {
                 <WorkflowStore key={selected.id} id={selected.id} />
                 <form
                   key={"grant" + selected.id}
-                  className="flex flex-wrap items-end gap-3"
+                  className="grid min-w-0 gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto] sm:items-start"
                   onSubmit={(e) => {
                     e.preventDefault();
                     const form = new FormData(e.currentTarget);
@@ -253,23 +253,29 @@ export default function Operations() {
                     });
                   }}
                 >
-                  <label>
+                  <label className="flex min-w-0 flex-col gap-1">
                     Store name
-                    <input required className={field} name="namespace" />
+                    <input
+                      required
+                      className="h-10 w-full rounded border border-border-strong bg-surface px-3 text-sm"
+                      name="namespace"
+                    />
                   </label>
-                  <label>
-                    Allow read access from
+                  <div className="flex min-w-0 flex-col gap-1">
+                    <span>Allow read access from</span>
                     <FormSelect
                       label="Allow read access from"
                       name="reader"
-                      required
                       placeholder="Select another workflow"
                       options={data.workflows
                         .filter((w) => w.id !== selected.id)
                         .map((w) => ({ value: w.id, label: w.name }))}
                     />
-                  </label>
-                  <button disabled={busy} className={button}>
+                  </div>
+                  <button
+                    disabled={busy}
+                    className={button + " h-10 w-full sm:mt-6 sm:w-auto"}
+                  >
                     Grant read access
                   </button>
                 </form>

@@ -1,4 +1,6 @@
 "use client";
+import { Icon } from "../../../components/Icon";
+import type { NodeCommand } from "./NodeToolbar";
 import { WorkflowCanvas, layout } from "./WorkflowCanvas";
 import { StepOptions } from "./StepOptions";
 import { actionHistory } from "./action-history";
@@ -323,22 +325,76 @@ function CreateZapContent() {
     return () => window.clearTimeout(timer);
   }, [clipboardNotice]);
 
-  async function copyAction() {
-    if (!selectedAction?.app) return;
-    const metadata = { ...selectedAction.metadata };
+  async function copyAction(index?: number) {
+    const action = typeof index === "number" ? actions[index] : selectedAction;
+    if (!action?.app) return;
+    const metadata = { ...action.metadata };
     delete metadata.connectionId;
     try {
       await navigator.clipboard.writeText(
         JSON.stringify({
           format: "flowforge-action-v1",
-          app: selectedAction.app.id,
-          disabled: !!selectedAction.editor?.disabled,
+          app: action.app.id,
+          disabled: !!action.editor?.disabled,
           metadata,
         }),
       );
       setClipboardNotice("Action copied. Check mappings after pasting.");
     } catch {
       setClipboardNotice("Clipboard access unavailable.");
+    }
+  }
+  function nodeCommand(index: number, command: NodeCommand) {
+    if (loading || savingMode) return;
+    const selected =
+      index < 0
+        ? { kind: "trigger" as const }
+        : { kind: "action" as const, index };
+    if (command === "edit" || command === "test") {
+      setSelection(selected);
+      if (command === "test") {
+        const id = index < 0 ? "trigger" : "action:" + actions[index]!.key;
+        setWizardRecords((previous) => ({
+          ...previous,
+          [id]: { ...previous[id], stage: "test" },
+        }));
+      }
+      return;
+    }
+    const action = actions[index];
+    if (!action) return;
+    if (command === "copy") {
+      void copyAction(index);
+      return;
+    }
+    if (command === "toggle" && action.app?.id !== "flow-control") {
+      updateAction(index, {
+        editor: { ...action.editor, disabled: !action.editor?.disabled },
+      });
+      return;
+    }
+    if (command === "delete") {
+      changeOrder(
+        actions.filter((_, i) => i !== index),
+        null,
+      );
+      return;
+    }
+    if (command === "duplicate" && actions.length < 25) {
+      const point = { ...layout(index + 1), ...action.editor };
+      changeOrder(
+        insertItem(actions, index + 1, {
+          ...action,
+          key: Math.max(Date.now(), ...actions.map((a) => a.key + 1)),
+          metadata: { ...action.metadata },
+          editor: {
+            ...action.editor,
+            x: Math.min(5000, point.x + 32),
+            y: Math.min(5000, point.y + 140),
+          },
+        }),
+        index + 1,
+      );
     }
   }
   async function pasteAction() {
@@ -619,77 +675,11 @@ function CreateZapContent() {
       </header>
 
       <section
-        className={`${freeform ? "bg-background" : "grid-canvas"} min-h-screen px-4 pb-24 pt-24 transition-all ${selection ? "lg:pr-[430px]" : ""}`}
+        className={`${freeform ? "bg-background" : "grid-canvas"} min-h-screen px-4 pb-16 pt-16 transition-all ${selection ? "lg:pr-[430px]" : ""}`}
       >
         <div
           className={freeform ? "w-full min-w-0" : "mx-auto w-full max-w-xl"}
         >
-          <div className="mb-8 text-center">
-            <span className="border border-border bg-surface rounded-full border-border-strong px-3 py-1.5 text-xs font-medium text-secondary">
-              Click a step to configure it
-            </span>
-          </div>
-          <div className="mb-5 flex flex-wrap justify-center gap-2">
-            <button
-              type="button"
-              className="button button-secondary text-xs"
-              title="Add a new node (Shift + A)"
-              disabled={loading || !!savingMode || actions.length >= 25}
-              onClick={() => insertAction(actions.length)}
-            >
-              Add node <kbd className="text-subtle">Shift + A</kbd>
-            </button>
-            <button
-              className="button button-secondary text-xs"
-              onClick={() => setFreeform(!freeform)}
-            >
-              {freeform ? "Ordered list" : "Freeform canvas"}
-            </button>
-            <button
-              disabled={loading || !!savingMode || actions.length >= 25}
-              className="button button-secondary text-xs"
-              onClick={() => void pasteAction()}
-            >
-              Paste action
-            </button>
-            {(["undo", "redo"] as const).map((type) => (
-              <button
-                key={type}
-                className="button button-secondary text-xs disabled:opacity-50"
-                disabled={
-                  loading ||
-                  savingMode !== null ||
-                  !(type === "undo" ? history.past : history.future).length
-                }
-                onClick={() => restoreActions(type)}
-              >
-                {type === "undo" ? "Undo action edit" : "Redo action edit"}
-              </button>
-            ))}
-            {selection?.kind === "action" && actions[selection.index]?.app && (
-              <button
-                className="button button-secondary text-xs"
-                disabled={loading || savingMode !== null}
-                onClick={() => {
-                  const index = selection.index,
-                    original = actions[index]!;
-                  changeOrder(
-                    insertItem(actions, index + 1, {
-                      ...original,
-                      key: Math.max(
-                        Date.now(),
-                        ...actions.map((a) => a.key + 1),
-                      ),
-                      metadata: { ...original.metadata },
-                    }),
-                    index + 1,
-                  );
-                }}
-              >
-                Duplicate action
-              </button>
-            )}
-          </div>
           {clipboardNotice && (
             <div
               role="status"
@@ -701,7 +691,7 @@ function CreateZapContent() {
                 aria-label="Dismiss clipboard message"
                 onClick={() => setClipboardNotice("")}
               >
-                ?
+                <Icon name="close" size={14} />
               </button>
             </div>
           )}
@@ -711,6 +701,15 @@ function CreateZapContent() {
                 actions={actions}
                 trigger={trigger}
                 add={() => insertAction(actions.length)}
+                activeIndex={
+                  selection?.kind === "trigger"
+                    ? -1
+                    : selection?.kind === "action"
+                      ? selection.index
+                      : undefined
+                }
+                command={nodeCommand}
+                toggleLayout={() => setFreeform(false)}
                 disabled={loading || !!savingMode}
                 select={(index) =>
                   setSelection(
@@ -735,6 +734,15 @@ function CreateZapContent() {
             </>
           ) : (
             <>
+              <button
+                type="button"
+                title="Freeform canvas"
+                aria-label="Freeform canvas"
+                className="fixed bottom-4 left-4 z-20 button button-secondary"
+                onClick={() => setFreeform(true)}
+              >
+                <Icon name="workflow" />
+              </button>
               <StepCard
                 number={1}
                 label="Trigger"

@@ -4,6 +4,8 @@
 
 Open a draft and switch to the freeform canvas to move cards or arrange them automatically. Drag empty canvas space to pan. Use the zoom buttons, Ctrl or Command with the mouse wheel, or a trackpad pinch to zoom. Fit view shows the whole workflow. The plus button follows the final node, and Shift + A appends an action and opens its editor. Clipboard notices disappear after four seconds and can be dismissed. Moving a card changes its position only. Use the ordered editor to change execution order. Check numbered mappings after moving a step.
 
+In freeform mode, hover or focus a node to show its icon toolbar. On small screens the toolbar stays visible. Configure, test, enable or disable, copy, duplicate and delete actions from this toolbar. The grip moves a card. View mode and automatic layout use compact canvas controls.
+
 Under **Step options**, rename or annotate a step, disable an ordinary action, or pin a test result for downstream tests. Pins live in the current tab. Changing an upstream pin invalidates downstream reviews. Configure the action and select any required connection before saving, even if disabled. The published version substitutes a placeholder for a disabled action to keep step numbers stable. Its original configuration remains in the draft. Restoring that published version cannot recover the omitted configuration.
 
 Outside form fields, Ctrl or Command with Z undoes an action edit. Add Shift to redo. Escape closes the selection. Copy a selected action with Ctrl or Command and C, then paste with V in another draft. Paste appends a step. Choose the connection again. Configured values may contain sensitive data, so review them before copying. Undo history excludes the workflow name, trigger, published versions and external effects.
