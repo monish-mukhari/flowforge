@@ -1,4 +1,5 @@
 "use client";
+import { Select } from "./Select";
 import { useState } from "react";
 import type { WorkflowRun } from "../lib/types";
 import { api, getErrorMessage } from "../lib/api";
@@ -22,19 +23,17 @@ export function RunControls({
     );
     return (
       <div className="my-3 flex flex-wrap gap-2">
-        <select
-          aria-label="Restart from step"
-          className="max-w-full rounded border bg-surface p-2 text-sm"
+        <Select
+          label="Restart from step"
           value={stepId}
-          onChange={(e) => setStepId(e.target.value)}
-        >
-          <option value="">Choose a restart step</option>
-          {choices.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.sortingOrder + 1}. {s.actionType}
-            </option>
-          ))}
-        </select>
+          onChange={setStepId}
+          placeholder="Choose a restart step"
+          options={choices.map((s) => ({
+            value: s.id,
+            label: s.sortingOrder + 1 + ". " + s.actionType,
+          }))}
+          className="min-w-48 max-w-full"
+        />
         <button
           className="button button-secondary text-sm"
           disabled={busy || !stepId}

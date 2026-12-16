@@ -1,12 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
-import { Secret, TOTP } from "otpauth";
 import { OAuth2Client } from "google-auth-library";
 import prisma from "@repo/db/client";
-import {
-  decryptConnectionCredentials,
-  encryptConnectionCredentials,
-} from "@repo/db/connection-crypto";
 import { asyncRoute, HttpError } from "../../errors";
 import { authMiddleware } from "../../middleware";
 import {
@@ -16,55 +11,6 @@ import {
   verifyPassword,
 } from "../../auth";
 import { config } from "../../config";
-
-function authenticator(secret: string) {
-  return new TOTP({
-    issuer: "FlowForge",
-    label: "FlowForge",
-    secret: Secret.fromBase32(secret),
-    period: 30,
-    digits: 6,
-  });
-}
-function counter(encrypted: string, input: unknown) {
-  const { secret } = decryptConnectionCredentials(encrypted);
-  const timestamp = Date.now();
-  const delta =
-    typeof input === "string" && /^\d{6}$/.test(input)
-      ? authenticator(String(secret)).validate({
-          token: input,
-          timestamp,
-          window: 1,
-        })
-      : null;
-  if (delta === null)
-    throw new HttpError(
-      403,
-      "OTP_REQUIRED",
-      "Enter a current authenticator code.",
-    );
-  return BigInt(Math.floor(timestamp / 30000) + delta);
-}
-
-export async function verifySecondFactor(userId: number, input: unknown) {
-  const record = await prisma.accountSecurity.findUnique({ where: { userId } });
-  if (!record?.otp) return;
-  const step = counter(record.otp, input);
-  const updated = await prisma.accountSecurity.updateMany({
-    where: {
-      userId,
-      otp: record.otp,
-      OR: [{ lastCounter: null }, { lastCounter: { lt: step } }],
-    },
-    data: { lastCounter: step },
-  });
-  if (!updated.count)
-    throw new HttpError(
-      403,
-      "OTP_REUSED",
-      "Wait for a fresh authenticator code.",
-    );
-}
 
 async function googleSubject(body: unknown) {
   const { code, verifier } = z
@@ -124,7 +70,6 @@ export function registerSecurity(router: Router) {
           "NOT_LINKED",
           "Link this Google account in Workspace settings first.",
         );
-      await verifySecondFactor(link.userId, req.body.otp);
       await createSession(res, link.userId);
       res.json({ ok: true });
     }),
@@ -147,7 +92,6 @@ export function registerSecurity(router: Router) {
         }),
       ]);
       res.set("Cache-Control", "no-store").json({
-        otp: !!settings?.otp,
         google: !!settings?.googleSubject,
         keys,
         sessions: sessions.map((s) => ({
@@ -180,18 +124,10 @@ export function registerSecurity(router: Router) {
     asyncRoute(async (req, res) => {
       res.set("Cache-Control", "no-store");
       const userId = req.userId!;
-      const { action, password, otp } = z
+      const { action, password } = z
         .object({
-          action: z.enum([
-            "begin",
-            "enable",
-            "disable",
-            "link",
-            "unlink",
-            "key",
-          ]),
+          action: z.enum(["link", "unlink", "key"]),
           password: z.string().min(1).max(256),
-          otp: z.string().optional(),
         })
         .parse(req.body);
       const user = await prisma.user.findUniqueOrThrow({
@@ -199,12 +135,11 @@ export function registerSecurity(router: Router) {
       });
       if (!(await verifyPassword(user.passwordHash, password)))
         throw new HttpError(403, "PASSWORD", "Check your password.");
-      const record = await prisma.accountSecurity.upsert({
+      await prisma.accountSecurity.upsert({
         where: { userId },
         create: { userId },
         update: {},
       });
-      await verifySecondFactor(userId, otp);
       if (action === "key") {
         const name = z.string().trim().min(1).max(60).parse(req.body.name);
         const key = "ff_read_" + newOpaqueToken();
@@ -227,47 +162,6 @@ export function registerSecurity(router: Router) {
         });
         return res.json({ ok: true });
       }
-      if (action === "begin" && !record.otp) {
-        const secret = new Secret({ size: 20 }).base32;
-        await prisma.accountSecurity.update({
-          where: { userId },
-          data: {
-            pendingOtp: encryptConnectionCredentials({ secret }),
-            pendingUntil: new Date(Date.now() + 600000),
-          },
-        });
-        return res.json({ secret });
-      }
-      const enabling =
-        action === "enable" &&
-        !record.otp &&
-        record.pendingOtp &&
-        record.pendingUntil &&
-        record.pendingUntil > new Date();
-      if (!enabling && !(action === "disable" && record.otp))
-        throw new HttpError(409, "OTP_STATE", "Restart authenticator setup.");
-      const lastCounter = enabling ? counter(record.pendingOtp!, otp) : null;
-      await prisma.$transaction(async (tx) => {
-        const changed = await tx.accountSecurity.updateMany({
-          where: { userId, pendingOtp: record.pendingOtp, otp: record.otp },
-          data: {
-            otp: enabling ? record.pendingOtp : null,
-            pendingOtp: null,
-            pendingUntil: null,
-            lastCounter,
-          },
-        });
-        if (!changed.count)
-          throw new HttpError(
-            409,
-            "OTP_CHANGED",
-            "Restart authenticator setup.",
-          );
-        await tx.authSession.updateMany({
-          where: { userId, id: { not: req.sessionId }, revokedAt: null },
-          data: { revokedAt: new Date() },
-        });
-      });
       return res.json({ ok: true });
     }),
   );

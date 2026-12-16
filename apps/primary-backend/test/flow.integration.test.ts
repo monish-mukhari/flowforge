@@ -1,4 +1,3 @@
-import { TOTP } from "otpauth";
 import { randomUUID } from "node:crypto";
 import jwt from "jsonwebtoken";
 import request from "supertest";
@@ -244,7 +243,7 @@ it.skipIf(process.env.FLOW_DB_TESTS !== "true")(
 );
 
 it.skipIf(process.env.FLOW_DB_TESTS !== "true")(
-  "enrolls an authenticator, rejects reuse and limits a revocable key to read access",
+  "rejects removed MFA enrollment and limits a revocable key to read access",
   async () => {
     const owner = await identity();
     try {
@@ -279,11 +278,8 @@ it.skipIf(process.env.FLOW_DB_TESTS !== "true")(
         .get("/api/v1/public/workflows")
         .set("Authorization", bearer)
         .expect(401);
-      const setup = await update("begin").expect(200);
-      const otp = new TOTP({ secret: setup.body.secret }).generate();
-      await update("enable", { otp }).expect(200);
-      await update("disable", { otp }).expect(403);
-      await update("key", { name: "missing code" }).expect(403);
+      await update("begin").expect(400);
+      await update("enable").expect(400);
     } finally {
       await prisma.user.delete({ where: { id: owner.id } });
     }

@@ -16,6 +16,7 @@ type Generation = {
   message: string;
   status: string;
   plan: WorkflowPlan | null;
+  errorCode?: string | null;
   draftId: string | null;
 };
 type Conversation = {
@@ -44,6 +45,15 @@ function requestIdentifier() {
     byte.toString(16).padStart(2, "0"),
   ).join("");
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+function generationFailure(code?: string | null) {
+  if (code?.includes("429") || code?.includes("CAPACITY"))
+    return "The AI provider is at its usage limit. Your credits were refunded. Please try again later.";
+  if (code?.includes("TIMEOUT") || code?.includes("NETWORK"))
+    return "The AI provider could not respond in time. Your credits were refunded. Please try again.";
+  if (code && /PROVIDER_(400|401|403|404)$/.test(code))
+    return "The AI provider rejected this request. Your credits were refunded. Ask your administrator to check the model and provider configuration.";
+  return "Jona could not complete this request. Your credits were refunded. Please try again.";
 }
 function chatError(caught: unknown) {
   return caught instanceof Error && !("response" in caught)
@@ -353,9 +363,7 @@ function ChatSession({
                       {turn.status === "PENDING" ? (
                         <LoadingDots label="Jona is responding" />
                       ) : turn.status === "FAILED" ? (
-                        <p>
-                          I could not finish that request. Please try again.
-                        </p>
+                        <p>{generationFailure(turn.errorCode)}</p>
                       ) : turn.status === "DISCARDED" ? (
                         <p>
                           This reply was discarded. Your workflow is unchanged.

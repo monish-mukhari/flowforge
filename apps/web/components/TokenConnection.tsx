@@ -53,6 +53,13 @@ export function TokenConnection({
     "mt-2 block w-full rounded border border-border-strong bg-surface px-3 py-2.5 text-sm outline-none focus:border-accent";
   return (
     <div className="mt-4 space-y-4 rounded border border-border p-4">
+      {!isDatabase && (
+        <p className="text-sm text-secondary">
+          This integration uses a provider API key. You can use Anthropic, Groq
+          and other supported models through OpenRouter if you prefer signing in
+          with an account.
+        </p>
+      )}
       <label className="block text-xs font-medium">
         Connection name
         <input

@@ -23,3 +23,5 @@ This inventory describes the working tree. Deployment, consent screens and live 
 [Operations and builder guide](operations-and-builder.md) covers account security, Google login, session revocation, the read API, folders, tags, failure alerts, retention, quotas, execution roles, connection dependencies and the 14-day activity report. It also lists execution limits and deployment checks.
 
 Use the [connector development guide](connector-development.md) when adding providers. Record artwork provenance, test with fixtures, then verify grants, scopes, refresh and revocation with a low-privilege test account.
+
+MFA has been removed. Account login uses password or a previously linked Google identity. Provider sign-in buttons start OAuth directly. API-key integrations remain available for providers that require keys.

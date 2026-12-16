@@ -771,7 +771,7 @@ export default function ZapDetails() {
                   {versions.map((version, index) => (
                     <div
                       key={version.id}
-                      className="flex justify-between rounded-lg bg-background px-3 py-2 text-sm"
+                      className="flex flex-wrap items-start justify-between gap-3 rounded-lg bg-background px-3 py-3 text-sm"
                     >
                       <div>
                         <strong>Version {version.version}</strong>
@@ -789,7 +789,7 @@ export default function ZapDetails() {
                         )}
                         {canEdit && (
                           <Link
-                            className="text-accent-ink hover:underline"
+                            className="button button-secondary ml-3 text-sm"
                             href={`/zap/create?restore=${zap.id}/${version.id}`}
                           >
                             Restore as new draft

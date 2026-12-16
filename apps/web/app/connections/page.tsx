@@ -209,17 +209,13 @@ function ConnectionsPageContent() {
                     disabled={busy === connector.id}
                     onClick={() =>
                       connector.oauthProvider
-                        ? connector.oauthConfigured
-                          ? void connectOAuth(connector.id as OAuthProvider)
-                          : setOauthMode(connector.id as OAuthProvider)
+                        ? void connectOAuth(connector.id as OAuthProvider)
                         : chooseManual(connector.id)
                     }
                     className="button button-primary mt-4 w-full disabled:opacity-50"
                   >
                     {connector.oauthProvider
-                      ? connector.oauthConfigured
-                        ? `Connect ${connector.name}`
-                        : `Set up ${connector.name}`
+                      ? `Sign in with ${connector.name}`
                       : connector.authType === "TOKEN"
                         ? `Connect ${connector.name}`
                         : `Add ${connector.name}`}
@@ -227,8 +223,7 @@ function ConnectionsPageContent() {
                 )}
                 {connector.oauthProvider &&
                   connector.oauthProvider !== "openrouter" &&
-                  connector.oauthProvider !== "woocommerce" &&
-                  connector.oauthConfigured && (
+                  connector.oauthProvider !== "woocommerce" && (
                     <button
                       type="button"
                       onClick={() =>

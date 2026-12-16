@@ -1,5 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
+import { Select } from "../../components/Select";
+import { FormSelect } from "../../components/FormSelect";
 import { DashboardShell } from "../../components/DashboardShell";
 import { PageHeader } from "../../components/PageHeader";
 import { WorkflowStore } from "../../components/WorkflowStore";
@@ -116,21 +118,26 @@ export default function Operations() {
               <section className="card space-y-4 p-5">
                 <label className="block font-medium">
                   Workflow
-                  <select
-                    className={field}
+                  <Select
+                    label="Workflow"
                     value={selected.id}
-                    onChange={(e) => {
-                      setId(e.target.value);
+                    onChange={(value) => {
+                      setId(value);
                       setMessage("");
                     }}
-                  >
-                    {data.workflows.map((w) => (
-                      <option key={w.id} value={w.id}>
-                        {w.folder ? w.folder + " / " : ""}
-                        {w.name} ({w._count.zapRuns} runs)
-                      </option>
-                    ))}
-                  </select>
+                    searchable
+                    searchLabel="Search workflows"
+                    options={data.workflows.map((w) => ({
+                      value: w.id,
+                      label:
+                        (w.folder ? w.folder + " / " : "") +
+                        w.name +
+                        " (" +
+                        w._count.zapRuns +
+                        " runs)",
+                    }))}
+                    className="w-full"
+                  />
                 </label>
                 <form
                   key={selected.id}
@@ -200,17 +207,18 @@ export default function Operations() {
                   </label>
                   <label>
                     Minimum role for manual runs
-                    <select
-                      className={field}
+                    <FormSelect
+                      label="Minimum role for manual runs"
                       name="role"
                       defaultValue={selected.manualRole}
-                    >
-                      {["EDITOR", "ADMIN", "OWNER"].map((role) => (
-                        <option key={role}>{role}</option>
-                      ))}
-                    </select>
+                      options={[
+                        { value: "EDITOR", label: "Editor" },
+                        { value: "ADMIN", label: "Administrator" },
+                        { value: "OWNER", label: "Owner" },
+                      ]}
+                    />
                   </label>
-                  <label>
+                  <label className="flex items-start gap-3 pt-3">
                     <input
                       type="checkbox"
                       name="notify"
@@ -234,6 +242,10 @@ export default function Operations() {
                   onSubmit={(e) => {
                     e.preventDefault();
                     const form = new FormData(e.currentTarget);
+                    if (!form.get("reader")) {
+                      setMessage("Select a reader workflow.");
+                      return;
+                    }
                     void save(selected.id + "/store-grant", {
                       readerId: form.get("reader"),
                       namespace: form.get("namespace"),
@@ -247,16 +259,15 @@ export default function Operations() {
                   </label>
                   <label>
                     Allow read access from
-                    <select required className={field} name="reader">
-                      <option value="">Select another workflow</option>
-                      {data.workflows
+                    <FormSelect
+                      label="Allow read access from"
+                      name="reader"
+                      required
+                      placeholder="Select another workflow"
+                      options={data.workflows
                         .filter((w) => w.id !== selected.id)
-                        .map((w) => (
-                          <option value={w.id} key={w.id}>
-                            {w.name}
-                          </option>
-                        ))}
-                    </select>
+                        .map((w) => ({ value: w.id, label: w.name }))}
+                    />
                   </label>
                   <button disabled={busy} className={button}>
                     Grant read access
@@ -336,13 +347,15 @@ export default function Operations() {
                 }}
               >
                 <h2 className="text-lg font-medium">Share a template copy</h2>
-                <select className={field} name="id" aria-label="Template">
-                  {data.templates.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.name}
-                    </option>
-                  ))}
-                </select>
+                <FormSelect
+                  label="Template"
+                  name="id"
+                  defaultValue={data.templates[0]?.id}
+                  options={data.templates.map((t) => ({
+                    value: t.id,
+                    label: t.name,
+                  }))}
+                />
                 <input
                   className={field}
                   type="email"

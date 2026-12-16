@@ -31,7 +31,7 @@ Jona can use retrieved records from an earlier step and validate required JSON k
 
 ## Account access
 
-In workspace security settings, confirm your password to link a Google identity or enable an authenticator. Google login requires a prior link. A second factor, when enabled, also applies to Google login. Keep a secure backup of your authenticator before enabling it. There is no self-service recovery code flow. Review active sessions and revoke unfamiliar ones.
+In workspace security settings, confirm your password to link a Google identity. Google login requires a prior link. Review active sessions and revoke unfamiliar ones. MFA has been removed.
 
 Read keys are displayed once, expire after 90 days and can be revoked. Send a key in the Authorization header over HTTPS. The endpoint lists up to 50 owned workflows per page, including IDs, names, status, tags, folder and run counts.
 
@@ -43,6 +43,6 @@ curl -H "Authorization: Bearer $FLOWFORGE_READ_KEY" \
 ## Deployment checks
 
 1. Use Node.js 24 for the build and runtime. The bundled PDF reader requires iterator support missing in Node.js 20. Follow the [production runbook](production-runbook.md) for backups and release order.
-2. Regenerate Prisma, deploy migrations through `20261216030000_action_editor` and refresh the catalog. The preceding operations migration adds account security, workflow policy, store grants, expiry and retention data. Upgrade API, hooks, worker, sweeper and web together.
-3. Configure the [provider callbacks and mail settings](connector-setup.md). Test sign-in and a read action with a low-privilege account before enabling writes. Confirm that Google linking, second-factor login, email alerts and connection renewal work on the deployed origin.
+2. Regenerate Prisma, deploy migrations through `20261217000000_remove_mfa` and refresh the catalog. The MFA removal migration deletes saved authenticator secrets. The operations migration adds account security, workflow policy, store grants, expiry and retention data. Upgrade API, hooks, worker, sweeper and web together.
+3. Configure the [provider callbacks and mail settings](connector-setup.md). Test sign-in and a read action with a low-privilege account before enabling writes. Confirm that Google linking, password login, email alerts and connection renewal work on the deployed origin.
 4. For automated checks use a separate migrated, seeded PostgreSQL database with consumers stopped. Set `FLOW_DB_TESTS`, `WORKFLOW_BUILDER_DB_TESTS`, `DATA_STORE_DB_TESTS` and `JONA_DB_TESTS` to `true` and run `npm run verify`. Maintenance tests run cleanup against that database. Never point them at production.

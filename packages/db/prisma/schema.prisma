@@ -669,10 +669,6 @@ model ZapRunOutbox {
 model AccountSecurity {
   userId Int @id
   user User @relation(fields:[userId],references:[id],onDelete:Cascade)
-  otp String?
-  pendingOtp String?
-  pendingUntil DateTime?
-  lastCounter BigInt?
   googleSubject String? @unique
 }
 

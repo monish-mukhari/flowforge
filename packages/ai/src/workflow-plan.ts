@@ -50,69 +50,33 @@ export type WorkflowPlan = WorkflowProposal & {
   requirements: string[];
 };
 
-/** Strict, provider-neutral JSON Schema: no arbitrary objects or connection IDs. */
+/** Keep provider schemas bounded as the catalog grows. The server validates
+ * connector/event/field combinations before any draft can be saved. */
 export function workflowProposalJsonSchema(catalog: WorkflowBuilderCatalog) {
-  const object = <T extends Record<string, unknown>>(properties: T) => ({
+  const object = (properties: Record<string, unknown>) => ({
     type: "object",
     properties,
     required: Object.keys(properties),
     additionalProperties: false,
   });
   const strings = { type: "array", items: { type: "string" } };
-  const jsonStep = (id: string, event: string | null, keys: string[]) =>
+  const step = (ids: string[]) =>
     object({
-      id: { type: "string", enum: [id] },
-      event:
-        event === null ? { type: "null" } : { type: "string", enum: [event] },
+      id: { type: "string", ...(ids.length ? { enum: ids } : {}) },
+      event: { anyOf: [{ type: "string" }, { type: "null" }] },
       purpose: { type: "string" },
       fields: {
         type: "array",
-        ...(keys.length ? {} : { maxItems: 0 }),
-        items: object({
-          key: { type: "string", ...(keys.length ? { enum: keys } : {}) },
-          value: { type: "string" },
-        }),
+        items: object({ key: { type: "string" }, value: { type: "string" } }),
       },
     });
   return object({
     name: { type: "string" },
     description: { type: "string" },
     trigger: {
-      anyOf: [
-        ...catalog.triggers.flatMap((item) =>
-          (item.events.length ? item.events : [{ value: null }]).map((event) =>
-            jsonStep(
-              item.id,
-              event.value,
-              item.fields.map((field) => field.key),
-            ),
-          ),
-        ),
-        { type: "null" },
-      ],
+      anyOf: [step(catalog.triggers.map((t) => t.id)), { type: "null" }],
     },
-    actions: {
-      type: "array",
-      items: {
-        anyOf: catalog.actions.flatMap((item) =>
-          item.events.length
-            ? item.events.map((event) =>
-                jsonStep(
-                  item.id,
-                  event.value,
-                  event.fields.map((field) => field.key),
-                ),
-              )
-            : [
-                jsonStep(
-                  item.id,
-                  null,
-                  item.fields.map((field) => field.key),
-                ),
-              ],
-        ),
-      },
-    },
+    actions: { type: "array", items: step(catalog.actions.map((a) => a.id)) },
     assumptions: strings,
     questions: strings,
     unsupported: strings,

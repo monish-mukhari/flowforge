@@ -17,7 +17,6 @@ export function GoogleLogin({ link = false }: { link?: boolean }) {
     link: boolean;
   }>();
   const [password, setPassword] = useState("");
-  const [otp, setOtp] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   useEffect(() => {
@@ -71,7 +70,7 @@ export function GoogleLogin({ link = false }: { link?: boolean }) {
     try {
       await api.post(
         grant.link ? "/api/v1/user/security" : "/api/v1/user/google-login",
-        { ...grant, action: "link", otp, password },
+        { ...grant, action: "link", password },
       );
       location.replace(grant.link ? "/settings/security" : "/dashboard");
     } catch (e) {
@@ -79,7 +78,6 @@ export function GoogleLogin({ link = false }: { link?: boolean }) {
       setError(getErrorMessage(e) + " Start Google sign-in again.");
     } finally {
       setPassword("");
-      setOtp("");
       setBusy(false);
     }
   }
@@ -95,7 +93,7 @@ export function GoogleLogin({ link = false }: { link?: boolean }) {
           </p>
           {grant.link && (
             <input
-              className="w-full rounded border bg-surface p-2"
+              className="input w-full"
               type="password"
               autoComplete="current-password"
               aria-label="Link password"
@@ -103,20 +101,12 @@ export function GoogleLogin({ link = false }: { link?: boolean }) {
               onChange={(e) => setPassword(e.target.value)}
             />
           )}
-          <input
-            aria-label="Google login authenticator code"
-            className="w-full rounded border bg-surface p-2"
-            placeholder="Authenticator code if enabled"
-            autoComplete="one-time-code"
-            value={otp}
-            onChange={(e) => setOtp(e.target.value)}
-          />
         </>
       )}
       <button
         type="button"
         disabled={busy}
-        className="button button-secondary w-full"
+        className="button button-secondary google-signin-button"
         onClick={() => void (grant ? finish() : start())}
       >
         {grant

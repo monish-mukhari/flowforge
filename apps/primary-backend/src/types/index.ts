@@ -17,7 +17,6 @@ export const SigninSchema = z
   .object({
     username: email,
     password: z.string().min(1).max(128),
-    otp: z.string().max(6).optional(),
   })
   .strict();
 export const TokenSchema = z

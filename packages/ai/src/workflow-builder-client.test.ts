@@ -64,38 +64,18 @@ const geminiResponse = (text: string, finishReason = "STOP") => ({
 });
 afterEach(() => vi.unstubAllGlobals());
 describe("structured workflow generation", () => {
-  it("binds action events and field keys to their connector instead of pooling them", () => {
-    const schema = workflowProposalJsonSchema({
+  it("keeps the provider schema bounded for a large action catalog", () => {
+    const expanded = {
       ...catalog,
-      actions: [
-        ...catalog.actions,
-        {
-          id: "slack",
-          name: "Slack",
-          description: "Send a message",
-          fields: [],
-          events: [
-            {
-              value: "send_message",
-              description: "Send a message",
-              fields: [{ key: "text" }],
-            },
-          ],
-        },
-      ],
-    });
-    const variants = schema.properties.actions.items.anyOf;
-    expect(variants).toHaveLength(2);
-    expect(variants[0]!.properties).toMatchObject({
-      id: { enum: ["email"] },
-      event: { type: "null" },
-      fields: { items: { properties: { key: { enum: ["body"] } } } },
-    });
-    expect(variants[1]!.properties).toMatchObject({
-      id: { enum: ["slack"] },
-      event: { enum: ["send_message"] },
-      fields: { items: { properties: { key: { enum: ["text"] } } } },
-    });
+      actions: Array.from({ length: 200 }, (_, i) => ({
+        ...catalog.actions[0]!,
+        id: "app-" + i,
+      })),
+    };
+    const schema = workflowProposalJsonSchema(expanded);
+    expect(JSON.stringify(schema).length).toBeLessThan(10000);
+    expect(JSON.stringify(schema)).toContain("app-199");
+    expect(JSON.stringify(schema)).toContain('"additionalProperties":false');
   });
   it("includes prior conversation and the current draft when revising a workflow", async () => {
     const fetcher = vi

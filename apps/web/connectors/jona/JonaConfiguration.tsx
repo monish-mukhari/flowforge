@@ -1,11 +1,12 @@
 "use client";
+import { Select } from "../../components/Select";
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { api, getErrorMessage } from "../../lib/api";
 import type { AppConnection } from "../../lib/types";
 import type { JonaCatalog } from "../../lib/jona";
-import { Select } from "../../components/Select";
+
 import { JonaMark } from "../../components/JonaMark";
 import { Icon } from "../../components/Icon";
 import { MappingInput } from "../../components/DataMapping";
@@ -206,18 +207,18 @@ export function JonaConfiguration({
               </p>
               <label className="block">
                 Local tool
-                <select
-                  className="input w-full"
+                <Select
+                  label="Local tool"
                   value={metadata.tool ?? "none"}
-                  onChange={(e) =>
-                    onChange({ ...metadata, tool: e.target.value })
-                  }
-                >
-                  <option value="none">None</option>
-                  <option value="auto">Let Jona choose count or sum</option>
-                  <option value="count">Count words and characters</option>
-                  <option value="sum">Sum a JSON array of numbers</option>
-                </select>
+                  onChange={(tool) => onChange({ ...metadata, tool })}
+                  options={[
+                    { value: "none", label: "None" },
+                    { value: "auto", label: "Let Jona choose count or sum" },
+                    { value: "count", label: "Count words and characters" },
+                    { value: "sum", label: "Sum a JSON array of numbers" },
+                  ]}
+                  className="w-full"
+                />
               </label>
               <label className="block">
                 Required JSON keys

@@ -303,6 +303,40 @@
       border-color 150ms ease,
       color 150ms ease;
   }
+  .google-signin-button {
+    width: 100%;
+    min-height: 48px;
+    padding: 12px 20px;
+    font-weight: 500;
+  }
+  .input {
+    min-height: 42px;
+    border: 1px solid rgb(var(--border-strong));
+    border-radius: 4px;
+    background: rgb(var(--surface));
+    padding: 10px 12px;
+    font-size: 0.875rem;
+    line-height: 1.5;
+  }
+  textarea.input { min-height: 96px; resize: vertical; }
+  input[type="checkbox"] {
+    appearance: none;
+    flex-shrink: 0;
+    width: 18px;
+    height: 18px;
+    border: 1px solid rgb(var(--border-strong));
+    border-radius: 3px;
+    background-color: rgb(var(--surface));
+    vertical-align: middle;
+    cursor: pointer;
+    box-shadow: none;
+  }
+  input[type="checkbox"]:checked {
+    border-color: rgb(var(--accent));
+    background-color: rgb(var(--accent));
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='m4 10 4 4 8-8' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  }
+  input[type="checkbox"]:disabled { opacity: .5; cursor: not-allowed; }
   .button-primary {
     background: rgb(var(--accent));
     color: rgb(var(--accent-foreground));

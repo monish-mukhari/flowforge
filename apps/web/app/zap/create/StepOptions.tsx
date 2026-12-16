@@ -43,7 +43,7 @@ export function StepOptions({
           />
         </label>
         {action.app?.id !== "flow-control" && (
-          <label className="block">
+          <label className="flex items-center gap-3">
             <input
               type="checkbox"
               checked={!!editor.disabled}
