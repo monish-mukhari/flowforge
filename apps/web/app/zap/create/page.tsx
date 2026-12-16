@@ -195,11 +195,22 @@ function CreateZapContent() {
     setDirty(true);
   }
 
+  function nextCanvasPosition() {
+    const previous = actions.at(-1);
+    const point = { ...layout(actions.length), ...previous?.editor };
+    return point.x + 300 <= 5000
+      ? { x: point.x + 300, y: point.y }
+      : { x: 40, y: Math.min(5000, point.y + 180) };
+  }
   function insertAction(index: number) {
+    if (loading || savingMode || actions.length >= 25) return;
     changeOrder(
       insertItem<DraftAction>(actions, index, {
-        key: Date.now(),
+        key: Math.max(Date.now(), ...actions.map((action) => action.key + 1)),
         metadata: {},
+        ...(freeform && index === actions.length
+          ? { editor: nextCanvasPosition() }
+          : {}),
       }),
       index,
     );
@@ -306,6 +317,12 @@ function CreateZapContent() {
   const selectedAction =
     selection?.kind === "action" ? actions[selection.index] : undefined;
 
+  useEffect(() => {
+    if (!clipboardNotice) return;
+    const timer = window.setTimeout(() => setClipboardNotice(""), 4000);
+    return () => window.clearTimeout(timer);
+  }, [clipboardNotice]);
+
   async function copyAction() {
     if (!selectedAction?.app) return;
     const metadata = { ...selectedAction.metadata };
@@ -325,6 +342,7 @@ function CreateZapContent() {
     }
   }
   async function pasteAction() {
+    if (loading || savingMode || actions.length >= 25) return;
     try {
       const raw = await navigator.clipboard.readText();
       if (raw.length > 128000) throw new Error();
@@ -347,6 +365,7 @@ function CreateZapContent() {
             key: Math.max(Date.now(), ...actions.map((a) => a.key + 1)),
             metadata: item.metadata,
             editor: {
+              ...(freeform ? nextCanvasPosition() : {}),
               disabled: app.id !== "flow-control" && item.disabled === true,
             },
             app,
@@ -366,10 +385,23 @@ function CreateZapContent() {
         savingMode ||
         e.defaultPrevented ||
         (e.target instanceof HTMLElement &&
-          e.target.closest("input,textarea,select,[contenteditable],dialog"))
+          e.target.closest(
+            'input,textarea,select,[contenteditable],dialog,[role="combobox"],[role="listbox"]',
+          ))
       )
         return;
       if (e.key === "Escape") setSelection(null);
+      if (
+        e.shiftKey &&
+        !e.metaKey &&
+        !e.ctrlKey &&
+        !e.altKey &&
+        e.key.toLowerCase() === "a"
+      ) {
+        e.preventDefault();
+        insertAction(actions.length);
+        return;
+      }
       if (!(e.metaKey || e.ctrlKey)) return;
       if (e.key.toLowerCase() === "z") {
         e.preventDefault();
@@ -587,12 +619,10 @@ function CreateZapContent() {
       </header>
 
       <section
-        className={`grid-canvas min-h-screen px-4 pb-24 pt-24 transition-all ${selection ? "lg:pr-[430px]" : ""}`}
+        className={`${freeform ? "bg-background" : "grid-canvas"} min-h-screen px-4 pb-24 pt-24 transition-all ${selection ? "lg:pr-[430px]" : ""}`}
       >
         <div
-          className={
-            freeform ? "mx-auto w-full max-w-6xl" : "mx-auto w-full max-w-xl"
-          }
+          className={freeform ? "w-full min-w-0" : "mx-auto w-full max-w-xl"}
         >
           <div className="mb-8 text-center">
             <span className="border border-border bg-surface rounded-full border-border-strong px-3 py-1.5 text-xs font-medium text-secondary">
@@ -600,6 +630,15 @@ function CreateZapContent() {
             </span>
           </div>
           <div className="mb-5 flex flex-wrap justify-center gap-2">
+            <button
+              type="button"
+              className="button button-secondary text-xs"
+              title="Add a new node (Shift + A)"
+              disabled={loading || !!savingMode || actions.length >= 25}
+              onClick={() => insertAction(actions.length)}
+            >
+              Add node <kbd className="text-subtle">Shift + A</kbd>
+            </button>
             <button
               className="button button-secondary text-xs"
               onClick={() => setFreeform(!freeform)}
@@ -652,15 +691,27 @@ function CreateZapContent() {
             )}
           </div>
           {clipboardNotice && (
-            <p role="status" className="mb-3 text-center text-sm">
+            <div
+              role="status"
+              className="fixed bottom-5 left-1/2 z-50 flex max-w-[90vw] -translate-x-1/2 items-center gap-3 rounded border border-border bg-surface px-4 py-3 text-sm shadow-sm"
+            >
               {clipboardNotice}
-            </p>
+              <button
+                type="button"
+                aria-label="Dismiss clipboard message"
+                onClick={() => setClipboardNotice("")}
+              >
+                ?
+              </button>
+            </div>
           )}
           {freeform ? (
             <>
               <WorkflowCanvas
                 actions={actions}
                 trigger={trigger}
+                add={() => insertAction(actions.length)}
+                disabled={loading || !!savingMode}
                 select={(index) =>
                   setSelection(
                     index < 0 ? { kind: "trigger" } : { kind: "action", index },
@@ -681,7 +732,6 @@ function CreateZapContent() {
                   )
                 }
               />
-              <InsertLine onInsert={() => insertAction(actions.length)} />
             </>
           ) : (
             <>
